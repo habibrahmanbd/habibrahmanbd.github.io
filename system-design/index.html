@@ -64,6 +64,10 @@ a { color: var(--green); }
 .epnav small { display: block; color: var(--muted); font-size: 14px; }
 .epnav b { font-family: var(--display); font-weight: 400; font-size: 21px; }
 .epnav .next { text-align: right; }
+.video { margin: 24px 0 8px; }
+.video .frame { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #000; border: 1px solid var(--line); }
+.video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.video figcaption { margin-top: 8px; font-size: 15px; color: var(--muted); }
 
 .hero { display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: center; padding-block: 28px 30px; border-bottom: 1px solid var(--line); }
 .flag { width: 150px; aspect-ratio: 5 / 3; max-width: 100%; background: var(--green); border-radius: 10px; position: relative; }
@@ -112,7 +116,7 @@ footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--line);
         <p class="story">গল্প: ঈদের আগের রাত</p>
         <p>চাঁদ রাতে রাফির অনলাইন শপ স্লো কেন? রিকোয়েস্টের যাত্রা, লেটেন্সি ও থ্রুপুট, ন্যাপকিন ম্যাথ — স্লাইডার টেনে নিজেই হিসাব বদলে দেখুন।</p>
         <p class="lessons">একটি রিকোয়েস্টের যাত্রা · লেটেন্সি ও থ্রুপুট · ন্যাপকিন ম্যাথ</p>
-        <div class="acts"><a class="btn primary" href="ep01/">ইন্টারঅ্যাকটিভ পেজ</a><a class="btn" href="https://www.youtube.com/@_habib" target="_blank" rel="noopener">ভিডিও দেখুন</a></div>
+        <div class="acts"><a class="btn primary" href="ep01/">ইন্টারঅ্যাকটিভ পেজ</a><a class="btn" href="https://www.youtube.com/watch?v=XC4GpZeS0OM" target="_blank" rel="noopener">ভিডিও দেখুন</a></div>
       </div>
     </article>
     <article class="ep">
@@ -123,7 +127,7 @@ footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--line);
         <p class="story">গল্প: কোরবানির অনলাইন হাট</p>
         <p>চাঁদ দেখার সন্ধ্যায় ছবিঘরের হাট কেন আটকে গেল? নিজে সার্ভার যোগ করে, load balancer-এর নিয়ম বদলে, নুসরাতের কার্ট বাঁচিয়ে দেখুন।</p>
         <p class="lessons">Vertical vs Horizontal · Load Balancing · Stateless সার্ভার</p>
-        <div class="acts"><a class="btn primary" href="ep02/">ইন্টারঅ্যাকটিভ পেজ</a><a class="btn" href="https://www.youtube.com/@_habib" target="_blank" rel="noopener">ভিডিও দেখুন</a></div>
+        <div class="acts"><a class="btn primary" href="ep02/">ইন্টারঅ্যাকটিভ পেজ</a><a class="btn" href="https://www.youtube.com/watch?v=5tJrilgmDCw" target="_blank" rel="noopener">ভিডিও দেখুন</a></div>
       </div>
     </article>
     <article class="ep soon">

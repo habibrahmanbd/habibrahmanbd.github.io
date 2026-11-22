@@ -187,6 +187,10 @@ footer { margin-top: 56px; padding-top: 22px; border-top: 1px solid var(--line);
 .epnav small { display: block; color: var(--muted); font-size: 14px; }
 .epnav b { font-family: var(--display); font-weight: 400; font-size: 21px; }
 .epnav .next { text-align: right; }
+.video { margin: 24px 0 8px; }
+.video .frame { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #000; border: 1px solid var(--line); }
+.video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.video figcaption { margin-top: 8px; font-size: 15px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -199,9 +203,11 @@ footer { margin-top: 56px; padding-top: 22px; border-top: 1px solid var(--line);
       <div class="kicker">পর্ব ২ · ইন্টারঅ্যাকটিভ পেজ</div>
       <h1>বড় নাকি বেশি?</h1>
       <p class="lede">জিলকদের ২৯ তারিখ, মাগরিবের পর চাঁদ দেখার ঘোষণা। দুই মিনিটে ছবিঘরের অনলাইন কোরবানির হাটে ট্রাফিক পাঁচ গুণ। রাফির সার্ভার অনেকগুলো, autoscaling-ও চালু, তবু হাট আটকে গেল। এখানে নিজে সার্ভার যোগ করে, load balancer-এর নিয়ম বদলে দেখুন কেন।</p>
-      <div class="meta"><span>ভিডিও: <a href="https://www.youtube.com/@_habib" target="_blank" rel="noopener">YouTube @_habib</a></span><span>হাবিবুর রহমান · <a href="https://habibrahman.me" target="_blank" rel="noopener">habibrahman.me</a></span></div>
+      <div class="meta"><span>ভিডিও: <a href="https://www.youtube.com/watch?v=5tJrilgmDCw" target="_blank" rel="noopener">YouTube-এ দেখুন</a></span><span>হাবিবুর রহমান · <a href="https://habibrahman.me" target="_blank" rel="noopener">habibrahman.me</a></span></div>
     </div>
   </header>
+
+  <figure class="video"><div class="frame"><iframe src="https://www.youtube-nocookie.com/embed/5tJrilgmDCw?rel=0" title="পর্ব ২: বড় নাকি বেশি? (ভিডিও)" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div><figcaption>পুরো পর্বটা এখানেই দেখুন (১৬:৩২ মিনিট, বাংলা সাবটাইটেলসহ), তারপর নিচে নিজে সংখ্যা বদলে দেখুন। <a href="https://www.youtube.com/watch?v=5tJrilgmDCw" target="_blank" rel="noopener">YouTube-এ খুলুন</a></figcaption></figure>
 
   <nav class="toc" aria-label="অধ্যায়">
     <a href="#scale">১ · বড় নাকি বেশি?</a>
