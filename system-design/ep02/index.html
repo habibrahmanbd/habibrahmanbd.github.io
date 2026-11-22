@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>পর্ব ২ · বড় নাকি বেশি? | বাংলায় সিস্টেম ডিজাইন</title>
+<meta name="description" content="চাঁদ দেখার সন্ধ্যায় ছবিঘরের হাট কেন আটকে গেল? নিজে সার্ভার যোগ করে, load balancer-এর নিয়ম বদলে, নুসরাতের কার্ট বাঁচিয়ে দেখুন।">
+<link rel="canonical" href="https://habibrahman.me/system-design/ep02/">
+<link rel="icon" type="image/x-icon" href="/assets/H_1.ico">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Habibur Rahman">
+<meta property="og:locale" content="bn_BD">
+<meta property="og:title" content="পর্ব ২ · বড় নাকি বেশি? | বাংলায় সিস্টেম ডিজাইন">
+<meta property="og:description" content="চাঁদ দেখার সন্ধ্যায় ছবিঘরের হাট কেন আটকে গেল? নিজে সার্ভার যোগ করে, load balancer-এর নিয়ম বদলে, নুসরাতের কার্ট বাঁচিয়ে দেখুন।">
+<meta property="og:url" content="https://habibrahman.me/system-design/ep02/">
+<meta property="og:image" content="https://habibrahman.me/system-design/img/ep02.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="পর্ব ২ · বড় নাকি বেশি? | বাংলায় সিস্টেম ডিজাইন">
+<meta name="twitter:description" content="চাঁদ দেখার সন্ধ্যায় ছবিঘরের হাট কেন আটকে গেল? নিজে সার্ভার যোগ করে, load balancer-এর নিয়ম বদলে, নুসরাতের কার্ট বাঁচিয়ে দেখুন।">
+<meta name="twitter:image" content="https://habibrahman.me/system-design/img/ep02.jpg">
+<script src="/assets/theme-toggle.js" defer></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700&family=Tiro+Bangla&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: one reading column; three chapters, each a story step-through above live instruments (same system as episode 1). The flag's red disc marks the one thing to look at. */
+:root {
+  --bg: #eef3ef; --surface: #ffffff; --surface-2: #e2ebe5; --fg: #0e2a20; --muted: #4b6459; --line: #c6d6cc;
+  --green: #006a4e; --red: #d4192f; --gold: #8a6a24; --work: #1d8660; --track: #d5e2da; --heavy: #b8892f;
+  --display: "Tiro Bangla", "Noto Serif Bengali", serif;
+  --body: "Noto Sans Bengali", system-ui, sans-serif;
+  --mono: "JetBrains Mono", "Noto Sans Bengali", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #04291f; --surface: #08372a; --surface-2: #0d4433; --fg: #f4ebe0; --muted: #b6c6bd; --line: #1a5744;
+  --green: #2f9e78; --red: #f42a41; --gold: #c9a45c; --work: #7fd1ad; --track: #0f4a39; --heavy: #c9a45c; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #04291f; --surface: #08372a; --surface-2: #0d4433; --fg: #f4ebe0; --muted: #b6c6bd; --line: #1a5744;
+  --green: #2f9e78; --red: #f42a41; --gold: #c9a45c; --work: #7fd1ad; --track: #0f4a39; --heavy: #c9a45c; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 17px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 64px; }
+.wrap { max-width: 980px; margin: 0 auto; }
+h1, h2, h3 { font-family: var(--display); font-weight: 400; line-height: 1.25; text-wrap: balance; margin: 0; }
+p { margin: 0; }
+a { color: var(--green); }
+:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; border-radius: 6px; }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+
+.hero { display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: center; padding-block: 40px 28px; border-bottom: 1px solid var(--line); }
+.flag { width: 150px; aspect-ratio: 5 / 3; max-width: 100%; background: var(--green); border-radius: 10px; position: relative; flex: none; }
+.flag::after { content: ""; position: absolute; left: 45%; top: 50%; width: 40%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: #f42a41; }
+.kicker { font-weight: 600; color: var(--gold); letter-spacing: .02em; }
+.hero h1 { font-size: clamp(34px, 6vw, 56px); margin-top: 2px; }
+.hero .lede { margin-top: 8px; max-width: 62ch; color: var(--muted); }
+.hero .meta { margin-top: 10px; font-size: 15px; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+@media (max-width: 560px) { .hero { grid-template-columns: 1fr; } .flag { width: 110px; } }
+
+nav.toc { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); display: flex; gap: 8px; flex-wrap: wrap; padding-block: 12px; border-bottom: 1px solid var(--line); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+nav.toc a { text-decoration: none; color: var(--fg); padding: 4px 14px; border-radius: 999px; border: 1px solid var(--line); font-weight: 500; font-size: 15px; }
+nav.toc a:hover { border-color: var(--green); }
+
+section.ch { padding-block: 44px 8px; scroll-margin-top: 64px; }
+.ch-head { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+.ch-head .no { font-family: var(--display); font-size: 22px; color: var(--gold); }
+.ch-head h2 { font-size: clamp(28px, 4.6vw, 40px); }
+.ch-head .en { color: var(--muted); font-size: 15px; }
+.story { margin-top: 10px; max-width: 66ch; }
+
+.stepper { margin-top: 22px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 22px; }
+.steps-nav { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.steps-nav .dots { display: flex; gap: 6px; flex: 1; min-width: 120px; }
+.steps-nav .dots i { height: 6px; flex: 1; border-radius: 3px; background: var(--track); }
+.steps-nav .dots i.on { background: var(--green); }
+.btn { font: 600 15px var(--body); border-radius: 999px; padding: 6px 16px; border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); cursor: pointer; }
+.btn:hover { border-color: var(--green); }
+.btn.primary { background: var(--green); border-color: var(--green); color: #fff; }
+.btn.warn { border-color: var(--red); color: var(--red); background: transparent; }
+.btn[disabled] { opacity: .45; cursor: default; }
+.step-body { margin-top: 14px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: start; min-height: 7em; }
+.step-body h3 { font-size: 24px; }
+.step-body p { margin-top: 6px; max-width: 60ch; }
+.step-nums { display: grid; gap: 4px; min-width: 180px; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
+.step-nums div { display: flex; justify-content: space-between; gap: 14px; }
+.step-nums b { font-family: var(--mono); }
+.step-nums b.hot { color: var(--red); }
+@media (max-width: 640px) { .step-body { grid-template-columns: 1fr; } }
+
+.inst { margin-top: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 22px; }
+.inst h3 { font-size: 22px; }
+.inst .sub { color: var(--muted); font-size: 15px; margin-top: 2px; }
+.controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 24px; margin-top: 16px; }
+.ctl { min-width: 0; }
+.ctl > label, .ctl > .lab { display: flex; justify-content: space-between; gap: 10px; font-weight: 500; font-size: 15px; }
+.ctl label b { font-family: var(--mono); font-weight: 700; color: var(--fg); }
+input[type=range] { width: 100%; accent-color: var(--green); }
+input[type=text] { width: 100%; font: 500 16px var(--mono); padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; margin-top: 4px; }
+.seg button { font: 600 14px var(--body); padding: 5px 14px; border: 0; background: transparent; color: var(--fg); cursor: pointer; }
+.seg button[aria-pressed=true] { background: var(--green); color: #fff; }
+.presets { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+
+.readouts { display: flex; flex-wrap: wrap; gap: 12px 36px; margin-top: 16px; }
+.ro .k { color: var(--muted); font-size: 14px; }
+.ro .v { font-family: var(--mono); font-weight: 700; font-size: 28px; line-height: 1.15; }
+.ro .v small { font-size: 15px; color: var(--muted); font-weight: 500; }
+.ro.hot .v { color: var(--red); }
+.ro.ok .v { color: var(--work); }
+.note { margin-top: 12px; font-size: 14px; color: var(--muted); max-width: 72ch; }
+.flagline { margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); font-weight: 600; font-size: 15px; display: flex; gap: 10px; align-items: center; }
+.flagline .disc { width: 14px; height: 14px; border-radius: 50%; background: var(--red); flex: none; }
+.flagline.ok .disc { background: var(--work); }
+.chart { margin-top: 12px; overflow-x: auto; }
+.chart svg { display: block; width: 100%; min-width: 320px; height: auto; }
+.chart text { font-family: var(--body); }
+
+/* server boxes */
+.farm { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.box { width: 74px; border-radius: 12px; border: 2px dashed var(--line); padding: 8px 6px 6px; text-align: center; font: 600 13px var(--mono); background: var(--surface-2); }
+.box .m { height: 8px; border-radius: 4px; background: var(--track); margin-top: 6px; overflow: hidden; }
+.box .m i { display: block; height: 100%; background: var(--work); }
+.box.hot { border-color: var(--red); } .box.hot .m i { background: var(--red); }
+.box.big { width: auto; min-width: 74px; }
+
+/* load balancer sim */
+.lb-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.srv { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--surface-2); min-width: 0; }
+.srv.down { opacity: .45; border-style: dashed; }
+.srv.hot { border-color: var(--red); }
+.srv h4 { margin: 0; font: 600 16px var(--body); display: flex; justify-content: space-between; }
+.srv .q { display: flex; flex-wrap: wrap; gap: 4px; min-height: 30px; margin-top: 8px; }
+.srv .q i { width: 12px; height: 12px; border-radius: 50%; background: var(--fg); opacity: .75; }
+.srv .q i.h { width: 22px; height: 22px; border-radius: 5px; background: var(--heavy); opacity: 1; }
+.srv .stat { font-size: 13px; color: var(--muted); margin-top: 6px; }
+.srv .stat b { font-family: var(--mono); color: var(--fg); }
+.log { margin-top: 12px; font-size: 14px; color: var(--muted); min-height: 1.6em; }
+@media (max-width: 520px) { .lb-grid { grid-template-columns: 1fr; } }
+
+/* router */
+.route { margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.route .card { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: var(--surface-2); min-width: 0; }
+.route .card .k { font-size: 14px; color: var(--muted); }
+.route .card .v { font-weight: 700; font-size: 18px; margin-top: 2px; }
+
+/* stateless sim */
+.phone { border: 1px solid var(--line); border-radius: 20px; padding: 14px 16px; background: var(--surface-2); min-width: 0; }
+.phone .st { font-weight: 700; }
+.phone .st.bad { color: var(--red); } .phone .st.good { color: var(--work); }
+.phone ul { margin: 8px 0 0; padding-left: 20px; }
+.st-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 16px; margin-top: 16px; }
+@media (max-width: 640px) { .st-grid { grid-template-columns: 1fr; } }
+.hist { font-size: 14px; display: grid; gap: 4px; max-height: 220px; overflow-y: auto; }
+.hist div { padding: 4px 10px; border-radius: 8px; background: var(--surface-2); }
+.hist div.bad { color: var(--red); }
+.servers3 { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.servers3 span { font: 600 14px var(--mono); padding: 4px 12px; border-radius: 10px; border: 1px solid var(--line); }
+.servers3 span.on { border-color: var(--green); background: var(--green); color: #fff; }
+.servers3 span.down { text-decoration: line-through; opacity: .5; }
+
+.lesson { margin-top: 24px; padding: 18px 22px; border-radius: 16px; background: var(--surface-2); display: flex; gap: 16px; align-items: center; }
+.lesson .disc { width: 22px; height: 22px; border-radius: 50%; background: var(--red); flex: none; }
+.lesson p { font-family: var(--display); font-size: 22px; line-height: 1.4; }
+.recap { margin-top: 20px; display: grid; gap: 10px; }
+.recap div { display: grid; grid-template-columns: 26px 1fr; gap: 12px; align-items: baseline; font-size: 18px; }
+.recap div::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--red); }
+.payoff { margin-top: 22px; font-family: var(--display); font-size: clamp(30px, 5vw, 44px); }
+footer { margin-top: 56px; padding-top: 22px; border-top: 1px solid var(--line); font-size: 15px; color: var(--muted); display: grid; gap: 6px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+.sitebar { max-width: 980px; margin: 0 auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-block: 14px; font-size: 15px; }
+.sitebar .home { font-weight: 700; color: var(--fg); text-decoration: none; margin-right: auto; }
+.sitebar a { color: var(--fg); text-decoration: none; }
+.sitebar nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sitebar nav a { padding: 3px 12px; border-radius: 999px; border: 1px solid var(--line); }
+.sitebar nav a:hover, .sitebar button:hover { border-color: var(--green); }
+.sitebar button { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; display: grid; place-items: center; padding: 0; }
+.sitebar button svg { width: 18px; height: 18px; }
+.sitebar .sun-i { display: none; }
+:root[data-theme="dark"] .sitebar .sun-i { display: block; } :root[data-theme="dark"] .sitebar .moon-i { display: none; }
+.epnav { max-width: 980px; margin: 28px auto 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.epnav a { display: block; padding: 14px 18px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); text-decoration: none; min-width: 0; }
+.epnav a:hover { border-color: var(--green); }
+.epnav small { display: block; color: var(--muted); font-size: 14px; }
+.epnav b { font-family: var(--display); font-weight: 400; font-size: 21px; }
+.epnav .next { text-align: right; }
+</style>
+</head>
+<body>
+<header class="sitebar"><a class="home" href="../../index.html">হাবিবুর রহমান</a><nav><a href="../index.html">বাংলায় সিস্টেম ডিজাইন</a><a href="https://www.youtube.com/@_habib" target="_blank" rel="noopener">YouTube</a><button type="button" onclick="toggleTheme()" aria-label="লাইট / ডার্ক থিম"><svg class="moon-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="sun-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button></nav></header>
+
+<div class="wrap">
+  <header class="hero">
+    <div class="flag" role="img" aria-label="বাংলাদেশের পতাকা"></div>
+    <div>
+      <div class="kicker">পর্ব ২ · ইন্টারঅ্যাকটিভ পেজ</div>
+      <h1>বড় নাকি বেশি?</h1>
+      <p class="lede">জিলকদের ২৯ তারিখ, মাগরিবের পর চাঁদ দেখার ঘোষণা। দুই মিনিটে ছবিঘরের অনলাইন কোরবানির হাটে ট্রাফিক পাঁচ গুণ। রাফির সার্ভার অনেকগুলো, autoscaling-ও চালু, তবু হাট আটকে গেল। এখানে নিজে সার্ভার যোগ করে, load balancer-এর নিয়ম বদলে দেখুন কেন।</p>
+      <div class="meta"><span>ভিডিও: <a href="https://www.youtube.com/@_habib" target="_blank" rel="noopener">YouTube @_habib</a></span><span>হাবিবুর রহমান · <a href="https://habibrahman.me" target="_blank" rel="noopener">habibrahman.me</a></span></div>
+    </div>
+  </header>
+
+  <nav class="toc" aria-label="অধ্যায়">
+    <a href="#scale">১ · বড় নাকি বেশি?</a>
+    <a href="#lb">২ · Load Balancing</a>
+    <a href="#stateless">৩ · Stateless সার্ভার</a>
+    <a href="#recap">সারসংক্ষেপ</a>
+  </nav>
+
+  <!-- ================= Chapter 1 ================= -->
+  <section class="ch" id="scale">
+    <div class="ch-head"><span class="no">অধ্যায় ১</span><h2>বড় নাকি বেশি?</h2><span class="en">Vertical vs Horizontal Scaling</span></div>
+    <p class="story">তিন সপ্তাহ আগে রাফি ছবিঘরে অনলাইন হাট খুলেছিল, একটা মাত্র সার্ভারে। ধাপে ধাপে দেখুন সেখান থেকে চাঁদ দেখার সন্ধ্যা পর্যন্ত কী কী হলো।</p>
+    <div class="stepper" data-steps="s1">
+      <div class="steps-nav"><button class="btn" type="button" data-prev>← আগের</button><div class="dots"></div><button class="btn primary" type="button" data-next>পরের ধাপ →</button></div>
+      <div class="step-body"></div>
+    </div>
+
+    <div class="inst">
+      <h3>সার্ভার বড় করুন, নাকি সংখ্যায় বাড়ান</h3>
+      <p class="sub">ইউজার বাড়ান, তারপর ঠিক করুন: একটা মেশিনে আরও কোর, নাকি ৯৬ কোরের একাধিক মেশিন।</p>
+      <div class="presets">
+        <button class="btn" type="button" data-sc="100,u,4">শুরু · ১০০ ইউজার</button>
+        <button class="btn" type="button" data-sc="12000,u,4">বাদশা ভাইরাল · ১২,০০০</button>
+        <button class="btn" type="button" data-sc="12000,u,16">scale up · ১৬ কোর</button>
+        <button class="btn" type="button" data-sc="500000,u,192">৫ লাখ · সবচেয়ে বড় মেশিন</button>
+        <button class="btn" type="button" data-sc="500000,o,4">scale out · ৪ × ৯৬ কোর</button>
+      </div>
+      <div class="controls">
+        <div class="ctl"><label for="sc-users">ইউজার <b id="sc-users-v"></b></label><input type="range" id="sc-users" min="0" max="100" step="1" value="0"></div>
+        <div class="ctl"><div class="lab">পথ</div><div class="seg" id="sc-mode"><button type="button" aria-pressed="true" data-v="u">scale up · বড়</button><button type="button" aria-pressed="false" data-v="o">scale out · বেশি</button></div></div>
+        <div class="ctl" id="sc-up-ctl"><label for="sc-cores">মেশিনের কোর <b id="sc-cores-v"></b></label><input type="range" id="sc-cores" min="0" max="7" step="1" value="0"></div>
+        <div class="ctl" id="sc-out-ctl" hidden><label for="sc-n">৯৬ কোরের সার্ভার <b id="sc-n-v"></b></label><input type="range" id="sc-n" min="1" max="12" step="1" value="4"></div>
+      </div>
+      <div class="farm" id="sc-farm" aria-hidden="true"></div>
+      <div class="readouts">
+        <div class="ro"><div class="k">রিকোয়েস্ট / সেকেন্ড</div><div class="v" id="sc-rps"></div></div>
+        <div class="ro"><div class="k">মোট ক্ষমতা</div><div class="v" id="sc-cap"></div></div>
+        <div class="ro" id="sc-cpu-ro"><div class="k">CPU (প্রতিটা)</div><div class="v" id="sc-cpu"></div></div>
+        <div class="ro"><div class="k">খরচ / মাস</div><div class="v" id="sc-cost"></div></div>
+      </div>
+      <div class="flagline" id="sc-flag"><span class="disc"></span><span id="sc-flag-t"></span></div>
+      <p class="note">মডেল ভিডিওর সংখ্যা থেকে: প্রতি ইউজার সেকেন্ডে ০.০৪ রিকোয়েস্ট (১০০ জনে ৪, ১২,০০০ জনে ৪৮০, ৫ লাখে ২০,০০০) · প্রতি কোর ~১০০ রিকোয়েস্ট/সেকেন্ড (৪ কোর ≈ ৪০০) · প্রতি কোর মাসে $৩৭.৫ (৪ কোর $১৫০, ১৬ কোর $৬০০, ৯৬ কোর $৩,৬০০)। সবচেয়ে বড় সাধারণ মেশিন এখানে ১৯২ কোর। বাস্তবে বড় মেশিনে কোর বাড়লেও কাজ ততটা বাড়ে না (লক, মেমোরি, শেয়ার করা ডিস্ক), তাই এই হিসাব বড় মেশিনের ক্ষেত্রে আশাবাদী।</p>
+    </div>
+
+    <div class="inst">
+      <h3>একটা দিন: autoscaling</h3>
+      <p class="sub">রাত ৮টায় ভিড় সবচেয়ে বেশি, ভোর ৪টায় দশ ভাগের এক ভাগ। autoscaler গড় CPU ~৫০%-এর কাছে রাখে, কখনো দুইটার কম না।</p>
+      <div class="controls">
+        <div class="ctl"><div class="lab">সার্ভার চালানোর নিয়ম</div><div class="seg" id="day-mode"><button type="button" aria-pressed="false" data-v="fixed">সারাদিন ৪টা</button><button type="button" aria-pressed="true" data-v="auto">autoscaling</button></div></div>
+      </div>
+      <div class="chart"><svg id="day-svg" viewBox="0 0 640 250" role="img" aria-label="২৪ ঘণ্টায় চাহিদা আর চালু সার্ভারের ক্ষমতা"></svg></div>
+      <div class="readouts">
+        <div class="ro"><div class="k">গড় চালু সার্ভার</div><div class="v" id="day-avg"></div></div>
+        <div class="ro"><div class="k">খরচ / মাস (আনুমানিক)</div><div class="v" id="day-cost"></div></div>
+      </div>
+      <p class="note">ভিডিওর সংখ্যা: সারাদিন চারটা ৯৬ কোরের সার্ভার মাসে $১৪,৪০০; autoscaling-এ গড়ে প্রায় $১০,৮০০। দিনের বাঁকটা এখানে সরল মডেল, তাই খরচ আনুমানিক।</p>
+    </div>
+
+    <div class="inst">
+      <h3>চাঁদ দেখার ঘোষণা: মিনিট ধরে</h3>
+      <p class="sub">চালু দুইটা সার্ভার, ট্রাফিক ~৬,০০০ রিকোয়েস্ট/সেকেন্ড। ঘোষণার পর দুই মিনিটে পাঁচ গুণ, ৩০,০০০।</p>
+      <div class="controls">
+        <div class="ctl"><div class="lab">ঘোষণার আগে</div><div class="seg" id="sp-pre"><button type="button" aria-pressed="true" data-v="0">শুধু সাড়া দেবে</button><button type="button" aria-pressed="false" data-v="1">আগেই চারটা</button></div></div>
+        <div class="ctl"><label for="sp-boot">নতুন সার্ভার তৈরি হতে <b id="sp-boot-v"></b></label><input type="range" id="sp-boot" min="1" max="8" step="1" value="3"></div>
+      </div>
+      <div class="chart"><svg id="sp-svg" viewBox="0 0 640 250" role="img" aria-label="ঘোষণার পরের মিনিটগুলোতে চাহিদা আর ক্ষমতা"></svg></div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14px;margin-top:6px"><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--fg);opacity:.75;margin-right:6px;vertical-align:-1px"></span>চাহিদা</span><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--work);margin-right:6px;vertical-align:-1px"></span>চালু সার্ভারের ক্ষমতা</span><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--red);margin-right:6px;vertical-align:-1px"></span>ঘাটতি (এরর)</span></div>
+      <div class="readouts">
+        <div class="ro" id="sp-peak-ro"><div class="k">সবচেয়ে খারাপ মুহূর্তে ব্যর্থ রিকোয়েস্ট</div><div class="v" id="sp-peak"></div></div>
+        <div class="ro"><div class="k">ঘাটতি চলল</div><div class="v" id="sp-dur"></div></div>
+      </div>
+      <p class="note">ভিডিওর সংখ্যা: দুই মিনিটে পাঁচ গুণ, নতুন সার্ভার ~৩ মিনিট, ততক্ষণ চালু দুইটা সামলায় মাত্র দুই-তৃতীয়াংশ (৯৬ কোরের একটা সার্ভার ≈ ৯,৬০০ রিকোয়েস্ট/সেকেন্ড, দুইটা ≈ ১৯,২০০)। autoscaler চাহিদা বাড়া দেখামাত্র নতুন সার্ভার চায় ধরে নেওয়া হয়েছে।</p>
+    </div>
+
+    <div class="lesson"><span class="disc"></span><p>প্রথম শিক্ষা: যতক্ষণ সস্তা আর সহজ, সার্ভার বড় করুন। তারপর সংখ্যায় বাড়ান, আর জানা ভিড়ের আগেই প্রস্তুত থাকুন।</p></div>
+  </section>
+
+  <!-- ================= Chapter 2 ================= -->
+  <section class="ch" id="lb">
+    <div class="ch-head"><span class="no">অধ্যায় ২</span><h2>কাজ ভাগ করবে কে?</h2><span class="en">Load Balancing</span></div>
+    <p class="story">হাটে তিনটা গেট, কিন্তু সবাই চেনে একটা। এক গেটে ঠেলাঠেলি, বাকি দুইটা ফাঁকা। সমাধান একজন গেটম্যান। সিস্টেমে তার নাম load balancer।</p>
+    <div class="stepper" data-steps="s2">
+      <div class="steps-nav"><button class="btn" type="button" data-prev>← আগের</button><div class="dots"></div><button class="btn primary" type="button" data-next>পরের ধাপ →</button></div>
+      <div class="step-body"></div>
+    </div>
+
+    <div class="inst">
+      <h3>গেটম্যানের নিয়ম বদলে দেখুন</h3>
+      <p class="sub">প্রতি ১০০ ms-এ একটা রিকোয়েস্ট আসে। ছোট বিন্দু = পেজ খোলা (৫ ms), সোনালি বর্গ = বছরের হিসাব এক্সপোর্ট (৫ সেকেন্ড)। প্রতিটা সার্ভার একবারে একটা কাজ করে।</p>
+      <div class="controls">
+        <div class="ctl"><div class="lab">নিয়ম</div><div class="seg" id="lb-algo"><button type="button" aria-pressed="true" data-v="rr">round robin</button><button type="button" aria-pressed="false" data-v="wrr">weighted ২:১:১</button><button type="button" aria-pressed="false" data-v="lc">least connections</button></div></div>
+        <div class="ctl"><div class="lab">ভারী কাজ</div><div class="seg" id="lb-heavy"><button type="button" aria-pressed="true" data-v="3">প্রতি তিনটার একটা</button><button type="button" aria-pressed="false" data-v="0">নেই</button></div></div>
+        <div class="ctl"><div class="lab">সার্ভার C</div><div class="seg" id="lb-cdown"><button type="button" aria-pressed="true" data-v="0">চালু</button><button type="button" aria-pressed="false" data-v="1">ক্র্যাশ</button></div></div>
+        <div class="ctl"><div class="lab">health check</div><div class="seg" id="lb-hc"><button type="button" aria-pressed="true" data-v="1">চালু</button><button type="button" aria-pressed="false" data-v="0">বন্ধ</button></div></div>
+      </div>
+      <div class="presets">
+        <button class="btn primary" type="button" id="lb-run">৩০টা রিকোয়েস্ট পাঠান (৩ সেকেন্ড)</button>
+        <button class="btn" type="button" id="lb-one">১টা পাঠান</button>
+        <button class="btn" type="button" id="lb-reset">রিসেট</button>
+      </div>
+      <div class="lb-grid" id="lb-grid"></div>
+      <div class="readouts">
+        <div class="ro"><div class="k">পাঠানো</div><div class="v" id="lb-sent"></div></div>
+        <div class="ro" id="lb-err-ro"><div class="k">এরর</div><div class="v" id="lb-err"></div></div>
+        <div class="ro" id="lb-wait-ro"><div class="k">শেষ রিকোয়েস্টের অপেক্ষা</div><div class="v" id="lb-wait"></div></div>
+      </div>
+      <div class="log" id="lb-log"></div>
+      <p class="note">সিমুলেশন সরল: সার্ভার প্রতি একটা লাইন, কাজ একের পর এক। least connections দেখে কোন সার্ভারের লাইনে কয়টা রিকোয়েস্ট (খোলা কানেকশন)। ভিডিওর মাপা সংখ্যা ছিল: round robin-এ B-র CPU ৩৬% থেকে ৯৭%, লেটেন্সি ৯০ ms থেকে ১.২ সেকেন্ড; least connections-এ B ৫২%, লেটেন্সি ১৪০ ms।</p>
+    </div>
+
+    <div class="inst">
+      <h3>গেটম্যান নিজেই না থাকলে?</h3>
+      <p class="sub">সব রিকোয়েস্ট load balancer দিয়ে যায়। তারও একটা বিকল্প লাগে।</p>
+      <div class="controls">
+        <div class="ctl"><div class="lab">load balancer</div><div class="seg" id="ha-pair"><button type="button" aria-pressed="true" data-v="1">একটা</button><button type="button" aria-pressed="false" data-v="2">দুইটা (active + passive)</button></div></div>
+        <div class="ctl"><div class="lab">active load balancer</div><div class="seg" id="ha-down"><button type="button" aria-pressed="true" data-v="0">চালু</button><button type="button" aria-pressed="false" data-v="1">ডাউন</button></div></div>
+      </div>
+      <div class="flagline" id="ha-flag"><span class="disc"></span><span id="ha-t"></span></div>
+    </div>
+
+    <div class="inst">
+      <h3>layer 4 বনাম layer 7</h3>
+      <p class="sub">একটা পাথ লিখুন। layer 7 পুরো HTTP রিকোয়েস্ট পড়ে, তাই পাথ দেখে আলাদা জায়গায় পাঠাতে পারে।</p>
+      <div class="controls"><div class="ctl"><label for="l7-path">রিকোয়েস্টের পাথ</label><input type="text" id="l7-path" value="/images/goru.jpg" autocomplete="off" spellcheck="false"></div></div>
+      <div class="route">
+        <div class="card"><div class="k">layer 4 দেখে শুধু IP আর port</div><div class="v" id="l4-out"></div></div>
+        <div class="card"><div class="k">layer 7 পড়ে পাথ</div><div class="v" id="l7-out"></div></div>
+      </div>
+      <div class="presets"><button class="btn" type="button" data-path="/api/cart">/api/cart</button><button class="btn" type="button" data-path="/images/goru.jpg">/images/goru.jpg</button><button class="btn" type="button" data-path="/haat">/haat</button></div>
+    </div>
+
+    <div class="lesson"><span class="disc"></span><p>দ্বিতীয় শিক্ষা: অনেক সার্ভার তখনই কাজে লাগে, যখন একজন বুদ্ধিমান গেটম্যান কাজ ভাগ করে। আর সেই গেটম্যানেরও একজন বিকল্প থাকে।</p></div>
+  </section>
+
+  <!-- ================= Chapter 3 ================= -->
+  <section class="ch" id="stateless">
+    <div class="ch-head"><span class="no">অধ্যায় ৩</span><h2>সার্ভার কিছু মনে রাখবে না</h2><span class="en">Stateless Services</span></div>
+    <p class="story">load balancer বসানোর পরের দিন নুসরাতের মেসেজ: "আপনার অ্যাপ বারবার আমাকে লগ আউট করে দিচ্ছে!" তার কার্টে একটা গরুর এক ভাগ আর একটা ছাগল।</p>
+    <div class="stepper" data-steps="s3">
+      <div class="steps-nav"><button class="btn" type="button" data-prev>← আগের</button><div class="dots"></div><button class="btn primary" type="button" data-next>পরের ধাপ →</button></div>
+      <div class="step-body"></div>
+    </div>
+
+    <div class="inst">
+      <h3>নুসরাতের কার্ট কোথায় থাকবে?</h3>
+      <p class="sub">session কোথায় রাখবেন বেছে নিন, তারপর পরের পেজ খুলুন বা সার্ভার A ক্র্যাশ করান।</p>
+      <div class="controls">
+        <div class="ctl"><div class="lab">session রাখা হবে</div><div class="seg" id="st-mode"><button type="button" aria-pressed="true" data-v="mem">সার্ভারের মেমোরিতে</button><button type="button" aria-pressed="false" data-v="sticky">মেমোরি + sticky</button><button type="button" aria-pressed="false" data-v="store">session store (Redis)</button><button type="button" aria-pressed="false" data-v="jwt">signed token (JWT)</button></div></div>
+      </div>
+      <div class="presets">
+        <button class="btn primary" type="button" id="st-next">পরের পেজ খুলুন</button>
+        <button class="btn warn" type="button" id="st-crash">সার্ভার A ক্র্যাশ</button>
+        <button class="btn" type="button" id="st-logout">লগ আউট</button>
+        <button class="btn" type="button" id="st-reset">আবার শুরু</button>
+      </div>
+      <div class="st-grid">
+        <div class="phone"><div class="muted" style="font-size:14px">নুসরাতের ফোন · ছবিঘর হাট</div><div class="st" id="st-status"></div><ul id="st-cart"></ul><div class="servers3" id="st-servers"></div></div>
+        <div><div class="muted" style="font-size:14px;margin-bottom:6px">রিকোয়েস্টের ইতিহাস</div><div class="hist" id="st-hist"></div></div>
+      </div>
+      <div class="readouts">
+        <div class="ro"><div class="k">প্রতি রিকোয়েস্টে বাড়তি সময়</div><div class="v" id="st-extra"></div></div>
+        <div class="ro"><div class="k">সার্ভার ডাউন হলে টিকবে?</div><div class="v" id="st-surv"></div></div>
+        <div class="ro"><div class="k">ইচ্ছেমতো সার্ভার বাড়ানো যাবে?</div><div class="v" id="st-scale"></div></div>
+      </div>
+      <p class="note">সাধারণ ভাগ: পরিচয়ের জন্য token, আর কার্টের মতো বড় বা সাথে সাথে বদলানো জিনিসের জন্য store। তাই JWT মোডে কার্ট store-এ রাখা হয়েছে।</p>
+    </div>
+
+    <div class="inst">
+      <h3>বেপারির গরুর ছবি কোথায় রাখবেন?</h3>
+      <p class="sub">ফাইলও state। সার্ভারের নিজের ডিস্কে রাখলে অন্য সার্ভার সেটা পায় না।</p>
+      <div class="controls"><div class="ctl"><div class="lab">আপলোড রাখা হবে</div><div class="seg" id="f-mode"><button type="button" aria-pressed="true" data-v="disk">সার্ভার A-র ডিস্কে</button><button type="button" aria-pressed="false" data-v="obj">object storage-এ</button></div></div></div>
+      <div class="route" id="f-out"></div>
+      <p class="note">object storage: Amazon S3, Google Cloud Storage, Azure Blob। প্রায় অসীম, টেকসই, সব সার্ভার থেকে পৌঁছানো যায়, আর ব্রাউজার CDN দিয়ে সরাসরি ছবি আনতে পারে।</p>
+    </div>
+
+    <div class="lesson"><span class="disc"></span><p>তৃতীয় শিক্ষা: সার্ভার কিছু মনে রাখবে না। session যায় store বা token-এ, ফাইল object storage-এ, ডাটা ডাটাবেসে।</p></div>
+  </section>
+
+  <section class="ch" id="recap">
+    <div class="ch-head"><span class="no">সারসংক্ষেপ</span><h2>চাঁদ দেখার সন্ধ্যার উত্তর</h2></div>
+    <p class="story">এত সার্ভার, autoscaling, তবু হাট আটকে গেল কেন? কারণ রাফি জানা ভিড়ের আগে প্রস্তুত ছিল না। চাঁদ দেখার সন্ধ্যা হয় ২৯ তারিখ, নয়তো ৩০ তারিখ। পরের বছর ২৯ তারিখ বিকেলেই সে সার্ভার বাড়িয়ে রাখবে।</p>
+    <div class="recap">
+      <div>যতক্ষণ সস্তা, বড় করুন; তারপর সংখ্যায় বাড়ান।</div>
+      <div>সামনে load balancer, যার নিজেরও বিকল্প আছে।</div>
+      <div>সার্ভার stateless, তবেই ইচ্ছেমতো যোগ করা, সরানো, হারানো যায়।</div>
+    </div>
+    <p class="payoff">আগে বড়, তারপর <span style="color:var(--red)">বেশি</span>।</p>
+    <p class="story muted">পরের পর্বে: এত সার্ভারের পেছনে ডাটাবেস একটাই, আর সেটা ৯২% ব্যস্ত। সমাধান cache আর CDN।</p>
+  </section>
+
+  <nav class="epnav" aria-label="পর্ব"><a href="../ep01/"><small>← আগের পর্ব ১</small><b>সিস্টেম ডিজাইনের ভিত্তি</b></a><a class="next" href="../"><small>পরের পর্ব ৩ · শীঘ্রই</small><b>Caching ও CDN</b></a></nav>
+
+  <footer>
+    <div>সূচি ও উদাহরণের ভিত্তি: <a href="https://designed-to-scale.vercel.app/" target="_blank" rel="noopener">Designed to Scale</a> — Dilum Sanjaya (Module 02: Scaling)</div>
+    <div>পর্ব ২ · বাংলায় সিস্টেম ডিজাইন · হাবিবুর রহমান · <a href="https://www.youtube.com/@_habib" target="_blank" rel="noopener">@_habib</a></div>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const BN = (n, dec = 0) => Number(n).toLocaleString("en-IN", { maximumFractionDigits: dec, minimumFractionDigits: dec }).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[d]);
+  const seg = (id, fn) => { const el = $("#" + id); el.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return;
+    $$("button", el).forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false")); fn(b.dataset.v); }); return el; };
+  const segVal = (id) => $("#" + id + " button[aria-pressed=true]").dataset.v;
+  const setSeg = (id, v) => $$("#" + id + " button").forEach((x) => x.setAttribute("aria-pressed", x.dataset.v === v ? "true" : "false"));
+
+  // ---------- step-throughs (all numbers from the video / source) ----------
+  const STEPS = {
+    s1: [
+      ["একটা সার্ভার", "প্রতিটা রিকোয়েস্ট ইউজারের ফোন থেকে একটা সার্ভারে যায়, আবার ফিরে আসে। একশো জন ইউজারে সার্ভার টেরও পায় না।", [["ইউজার", "১০০"], ["CPU", "১%"], ["খরচ", "$১৫০ / মাস"]]],
+      ["বাদশা ভাইরাল", "এক বেপারির ষাঁড় \"বাদশা\"-র ছবি ভাইরাল। ট্রাফিক ১২০ গুণ। সার্ভার সামলাতে পারে ~৪০০ রিকোয়েস্ট/সেকেন্ড, আসছে ৪৮০। লাইন লম্বা, লেটেন্সি ফুলছে, টাইমআউট।", [["ইউজার", "১২,০০০"], ["CPU", "১০০%", 1], ["৯৫তম পার্সেন্টাইল", "২,৪০০ ms", 1], ["এরর", "১৭%", 1]]],
+      ["সার্ভার বড় করা (scale up)", "৪ কোর থেকে ১৬ কোর। কোডে কোনো বদল নেই। চার গুণ মেশিন, দামও মোটামুটি চার গুণ।", [["CPU", "৩০%"], ["৯৫তম পার্সেন্টাইল", "১১০ ms"], ["খরচ", "$৬০০ / মাস"]]],
+      ["সিলিং", "ইউজার ৫ লাখ। সবচেয়ে বড় সাধারণ সার্ভারও তাল মেলাতে পারে না। প্রতিটা আপগ্রেড মানে রিস্টার্ট আর ডাউনটাইম।", [["রিকোয়েস্ট/সে", "২০,০০০"], ["৯৫তম পার্সেন্টাইল", "৩,১০০ ms", 1], ["এরর", "১২%", 1], ["খরচ", "$৭,২০০ / মাস"]]],
+      ["single point of failure", "একটা খারাপ ডিপ্লয়মেন্ট, ফুল ডিস্ক বা নষ্ট পাওয়ার সাপ্লাই, আর পুরো ছবিঘর অফলাইন। একটা সার্ভার যত বড়ই হোক, পুরো আউটেজ থেকে সে একহাত দূরে।", [["এরর", "১০০%", 1]]],
+      ["সংখ্যায় বাড়ানো (scale out)", "চারটা ৯৬ কোরের সার্ভার, সবগুলোতে একই কোড। মোট ক্ষমতা সবচেয়ে বড় একক মেশিনের দ্বিগুণ। একটা ডাউন হলেও বাকি তিনটা সামলায়।", [["CPU", "~৫২% প্রতিটা"], ["৯৫তম পার্সেন্টাইল", "৯৫ ms"], ["খরচ", "$১৪,৪০০ / মাস"]]],
+      ["দিনের ছন্দ, autoscaling", "ভোর ৪টায় ভিড় দশ ভাগের এক ভাগ, CPU ৫%। autoscaler রাতে দুইটায় নামে, সন্ধ্যায় আবার বাড়ে।", [["দৈনিক ওঠানামা", "৩–১০ গুণ"], ["গড় খরচ", "$১০,৮০০ / মাস"]]],
+      ["চাঁদ দেখার সন্ধ্যা", "চালু দুইটা সার্ভার। দুই মিনিটে ট্রাফিক পাঁচ গুণ। নতুন সার্ভার তৈরি হতে ~৩ মিনিট, ততক্ষণ দুইটা সামলায় দুই-তৃতীয়াংশ। জানা ইভেন্টের আগেই স্কেল করুন।", [["ট্রাফিক", "×৫", 1], ["৯৫তম পার্সেন্টাইল", "২,৮০০ ms", 1], ["এরর", "৩৬%", 1]]],
+      ["কে পথ দেখাবে?", "প্রতিটা ইউজার-দল একটা সার্ভারের ঠিকানায় বাঁধা। B ডাউন হলে এক-চতুর্থাংশ ইউজার এরর দেখে, অথচ তিনটা ভালো সার্ভার পাশেই।", [["এরর", "২৫%", 1]]],
+    ],
+    s2: [
+      ["একটাই ঠিকানা", "সার্ভার তিনটা, কিন্তু ইউজাররা চেনে DNS-এর একটাই ঠিকানা। সব রিকোয়েস্ট B-তে, A আর C অলস।", [["CPU A/B/C", "৩ / ১০০ / ৩%"], ["৯৫তম পার্সেন্টাইল", "১,৮০০ ms", 1], ["এরর", "১২%", 1]]],
+      ["গেটম্যান = load balancer", "load balancer এখন একমাত্র পাবলিক ঠিকানা। পেছনের সার্ভারগুলোর নাম pool। সার্ভার আসা-যাওয়া করলেও ইউজার টের পায় না।", [["CPU", "~৩৫% প্রতিটা"], ["৯৫তম পার্সেন্টাইল", "৯০ ms"], ["এরর", "০%"]]],
+      ["round robin", "পালা করে A, B, C, আবার A। সব সার্ভার সমান আর সব কাজ সমান হলে সস্তা আর ন্যায্য। weighted round robin-এ বড় সার্ভার বেশি পায় (২:১:১)।", []],
+      ["অসমান কাজ", "পেজ খুলতে ৫ ms, বছরের হিসাব এক্সপোর্ট ৫ সেকেন্ড। round robin রিকোয়েস্ট গোনে, কাজ না। ভারী কাজগুলো সব B-র ভাগে।", [["B-র CPU", "৯৭%", 1], ["৯৫তম পার্সেন্টাইল", "১,২০০ ms", 1]]],
+      ["least connections", "গেটম্যান দেখে কার হাতে কয়টা খোলা কানেকশন। ভারী কাজে আটকে থাকা সার্ভার নিজে থেকেই কম নতুন কাজ পায়।", [["B-র CPU", "৫২%"], ["৯৫তম পার্সেন্টাইল", "১৪০ ms"]]],
+      ["health check", "কয়েক সেকেন্ড পরপর GET /health। পরপর কয়েকবার সাড়া না দিলে pool থেকে বাদ, সুস্থ হলে আবার যোগ। C ক্র্যাশ করলেও ইউজার টের পায় না।", [["এরর", "০%"]]],
+      ["গেটম্যানের বিকল্প", "load balancer ডাউন হলে সব অচল। তাই active + passive, একটা virtual IP শেয়ার করে, প্রতি সেকেন্ডে heartbeat। active ডাউন হলে কয়েক সেকেন্ডে standby VIP নিয়ে নেয়।", [["LB ডাউন, বিকল্প নেই", "১০০% এরর", 1], ["বিকল্প আছে", "০% এরর"]]],
+      ["layer 7 আর ডিপ্লয়", "layer 7 পাথ দেখে /api আর /images আলাদা জায়গায় পাঠায়। rolling deploy-তে একবারে একটা সার্ভার drain করে আপডেট; blue-green-এ পুরো নতুন pool, একবারে সুইচ।", []],
+    ],
+    s3: [
+      ["session সার্ভার A-র মেমোরিতে", "নুসরাত লগ ইন করে কার্টে রাখল গরুর এক ভাগ আর একটা ছাগল। সার্ভার A মনে রাখল সে কে আর কার্টে কী আছে। ব্রাউজারের cookie-তে শুধু session আইডি।", [["কাজ করে", "১ / ১"]]],
+      ["পরের রিকোয়েস্ট অন্য সার্ভারে", "round robin পরের রিকোয়েস্ট পাঠাল B আর C-তে। ওরা নুসরাতের নামই শোনেনি। \"আবার লগ ইন করুন\"।", [["কাজ করে", "১ / ৩", 1]]],
+      ["sticky session", "load balancer মনে রাখে কে কোথায় শুরু করেছিল, তাকে সেখানেই পাঠায়। কোডে বদল নেই। কিন্তু ইউজার সরানো যায় না।", [["কাজ করে", "৩ / ৩"], ["স্কেল", "সীমিত"]]],
+      ["A ক্র্যাশ", "session A-র মেমোরির সাথেই হারিয়ে গেল। লগ আউট, কার্ট খালি। A-তে বাঁধা সবার একই দশা।", [["কাজ করে", "০ / ৩", 1]]],
+      ["session store", "session রাখুন শেয়ার করা দ্রুত store-এ, প্রায়ই Redis। সার্ভার stateless, যেকোনোটা যেকোনো রিকোয়েস্ট সামলায়। A আবার ডাউন হলেও নুসরাত টের পায় না।", [["বাড়তি সময়", "+১ ms"], ["টিকবে", "হ্যাঁ"]]],
+      ["signed token", "হাসিলের রসিদের মতো: সিল দেখেই মেনে নেওয়া যায়। JWT-তে লেখা \"এ নুসরাত\", সাথে ডিজিটাল সিগনেচার। store নেই, হপ নেই, কিন্তু মেয়াদের আগে বাতিল করা কঠিন।", [["বাড়তি সময়", "+০ ms"]]],
+      ["ফাইলও state", "বেপারির ছবি A-র ডিস্কে, পরের পেজ B থেকে: ভাঙা ছবি। ফাইল রাখুন object storage-এ।", [["নিয়ম", "রিকোয়েস্টের পরে টিকবে এমন কিছু সার্ভারে না"]]],
+    ],
+  };
+  $$(".stepper").forEach((st) => {
+    const steps = STEPS[st.dataset.steps]; let i = 0;
+    const dots = $(".dots", st), body = $(".step-body", st), prev = $("[data-prev]", st), next = $("[data-next]", st);
+    steps.forEach(() => dots.appendChild(document.createElement("i")));
+    const render = () => {
+      const [h, p, nums] = steps[i];
+      body.innerHTML = "";
+      const left = document.createElement("div");
+      left.innerHTML = `<h3></h3><p></p>`; left.querySelector("h3").textContent = `${BN(i + 1)}. ${h}`; left.querySelector("p").textContent = p;
+      body.appendChild(left);
+      if (nums.length) { const box = document.createElement("div"); box.className = "step-nums";
+        nums.forEach(([k, v, hot]) => { const d = document.createElement("div"); const s = document.createElement("span"); s.textContent = k; const b = document.createElement("b"); b.textContent = v; if (hot) b.className = "hot"; d.append(s, b); box.appendChild(d); });
+        body.appendChild(box); }
+      $$("i", dots).forEach((d, k) => d.classList.toggle("on", k <= i));
+      prev.disabled = i === 0; next.disabled = i === steps.length - 1;
+    };
+    prev.addEventListener("click", () => { if (i > 0) { i--; render(); } });
+    next.addEventListener("click", () => { if (i < steps.length - 1) { i++; render(); } });
+    render();
+  });
+
+  // ---------- chapter 1: scale up vs out ----------
+  const CORES = [4, 8, 16, 32, 48, 64, 96, 192];
+  const userAt = (p) => Math.round(Math.pow(10, 2 + (p / 100) * 4) / 100) * 100 || 100; // 100 → 10 lakh, log scale
+  const pFor = (u) => Math.round((Math.log10(u) - 2) / 4 * 100);
+  const RPU = 0.04, PER_CORE = 100, COST_CORE = 37.5;
+  const sc = { users: $("#sc-users"), cores: $("#sc-cores"), n: $("#sc-n") };
+  const scMode = seg("sc-mode", (v) => { $("#sc-up-ctl").hidden = v !== "u"; $("#sc-out-ctl").hidden = v !== "o"; scRender(); });
+  const scRender = () => {
+    const u = Math.max(100, userAt(+sc.users.value)), mode = segVal("sc-mode");
+    const cores = CORES[+sc.cores.value], n = +sc.n.value;
+    const rps = u * RPU, perCap = mode === "u" ? cores * PER_CORE : 96 * PER_CORE, count = mode === "u" ? 1 : n;
+    const cap = perCap * count, util = rps / cap, cost = (mode === "u" ? cores : 96 * n) * COST_CORE;
+    $("#sc-users-v").textContent = BN(u);
+    $("#sc-cores-v").textContent = BN(cores) + " কোর";
+    $("#sc-n-v").textContent = BN(n) + "টা";
+    $("#sc-rps").innerHTML = `${BN(Math.round(rps))}<small> / সে</small>`;
+    $("#sc-cap").innerHTML = `${BN(cap)}<small> / সে</small>`;
+    const cpu = Math.min(100, Math.max(1, Math.round(util * 100)));
+    $("#sc-cpu").textContent = (util > 1 ? "১০০" : BN(cpu)) + "%";
+    $("#sc-cpu-ro").className = "ro" + (util > 0.9 ? " hot" : util < 0.7 ? " ok" : "");
+    $("#sc-cost").textContent = "$" + BN(cost);
+    const farm = $("#sc-farm"); farm.innerHTML = "";
+    for (let i = 0; i < count; i++) { const b = document.createElement("div"); b.className = "box" + (util > 0.9 ? " hot" : "") + (mode === "u" ? " big" : "");
+      b.style.width = mode === "u" ? Math.round(56 + Math.sqrt(cores) * 12) + "px" : ""; b.innerHTML = `<div>${mode === "u" ? BN(cores) : "৯৬"} কোর</div><div class="m"><i style="width:${Math.min(100, util * 100)}%"></i></div>`; farm.appendChild(b); }
+    let msg, ok = false;
+    if (util > 1) msg = mode === "u" && cores === 192 ? `ওভারলোড: আসছে ${BN(Math.round(rps))}, সবচেয়ে বড় মেশিনও সামলায় ${BN(cap)}। এখানেই vertical scaling-এর সিলিং।` : `ওভারলোড: আসছে ${BN(Math.round(rps))}, ক্ষমতা ${BN(cap)}। লাইন লম্বা হবে, তারপর টাইমআউট।`;
+    else if (count === 1) msg = "চলছে, কিন্তু একটাই মেশিন: single point of failure। এটা ডাউন হলে পুরো হাট অফলাইন।";
+    else { const spare = (count - 1) * perCap >= rps; ok = spare; msg = spare ? `চলছে। একটা সার্ভার ডাউন হলেও বাকি ${BN(count - 1)}টা ভার সামলাবে।` : "চলছে, কিন্তু একটা ডাউন হলে বাকিরা সামলাতে পারবে না। আরেকটা যোগ করুন।"; }
+    $("#sc-flag").className = "flagline" + (ok ? " ok" : ""); $("#sc-flag-t").textContent = msg;
+  };
+  [sc.users, sc.cores, sc.n].forEach((el) => el.addEventListener("input", scRender));
+  $$("[data-sc]").forEach((b) => b.addEventListener("click", () => { const [u, m, x] = b.dataset.sc.split(",");
+    sc.users.value = pFor(+u); setSeg("sc-mode", m); $("#sc-up-ctl").hidden = m !== "u"; $("#sc-out-ctl").hidden = m !== "o";
+    if (m === "u") sc.cores.value = CORES.indexOf(+x); else sc.n.value = +x; scRender(); }));
+  scRender();
+
+  // ---------- chapter 1: the day (autoscaling) ----------
+  const CAP96 = 96 * PER_CORE, PEAK = 20000;
+  const demandAt = (h) => { const up = ((h - 4 + 24) % 24); // 04:00 trough (1/10) → 20:00 peak over 16 h, back down over 8 h
+    const f = up <= 16 ? 0.5 - 0.5 * Math.cos(Math.PI * up / 16) : 0.5 + 0.5 * Math.cos(Math.PI * (up - 16) / 8);
+    return PEAK * (0.1 + 0.9 * f); };
+  const need = (d) => Math.max(2, Math.ceil(d / (CAP96 * 0.55)));
+  const axes = (W, H, L, T, pw, ph, xs, xl, ys, yl, yLab) =>
+    xs.map((v, i) => `<line x1="${v}" x2="${v}" y1="${T}" y2="${T + ph}" stroke="var(--line)"/><text x="${v}" y="${H - 12}" text-anchor="middle" font-size="13" fill="var(--muted)">${xl[i]}</text>`).join("") +
+    ys.map((v, i) => `<text x="${L - 6}" y="${v + 4}" text-anchor="end" font-size="12" fill="var(--muted)">${yl[i]}</text>`).join("") +
+    `<text x="${L}" y="${T - 4}" font-size="12" fill="var(--muted)">${yLab}</text>`;
+  const dayRender = () => {
+    const mode = segVal("day-mode");
+    const W = 640, H = 250, L = 46, R = 12, T = 18, B = 36, pw = W - L - R, ph = H - T - B, maxY = 40000;
+    const x = (h) => L + (h / 24) * pw, y = (v) => T + ph - (v / maxY) * ph;
+    const pts = []; for (let m = 0; m <= 1440; m += 10) { const h = m / 60, d = demandAt(h); pts.push([h, d, mode === "fixed" ? 4 : need(d)]); }
+    const avg = pts.reduce((a, p) => a + p[2], 0) / pts.length;
+    $("#day-avg").textContent = BN(avg, 1) + "টা";
+    $("#day-cost").textContent = "$" + BN(Math.round(avg * 96 * COST_CORE / 100) * 100);
+    const cap = pts.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)} ${y(p[2] * CAP96).toFixed(1)}`).join(" ");
+    const dem = pts.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)} ${y(p[1]).toFixed(1)}`).join(" ");
+    $("#day-svg").innerHTML = axes(W, H, L, T, pw, ph, [0, 4, 8, 12, 16, 20, 24].map(x), [0, 4, 8, 12, 16, 20, 24].map((h) => BN(h) + "টা"),
+      [0, 10000, 20000, 30000, 40000].map(y), ["০", "১০k", "২০k", "৩০k", "৪০k"], "রিকোয়েস্ট / সেকেন্ড") +
+      `<path d="${cap}" fill="none" stroke="var(--work)" stroke-width="3"/><path d="${dem}" fill="none" stroke="var(--fg)" stroke-width="2" opacity=".75"/>`;
+  };
+  seg("day-mode", dayRender); dayRender();
+
+  // ---------- chapter 1: the announcement, minute by minute ----------
+  const spRender = () => {
+    const pre = segVal("sp-pre") === "1", boot = +$("#sp-boot").value;
+    $("#sp-boot-v").textContent = BN(boot) + " মিনিট";
+    const W = 640, H = 250, L = 46, R = 12, T = 18, B = 36, pw = W - L - R, ph = H - T - B, t0 = -2, t1 = 12, maxY = 40000;
+    const x = (t) => L + ((t - t0) / (t1 - t0)) * pw, y = (v) => T + ph - (v / maxY) * ph;
+    const dem = (t) => t < 0 ? 6000 : t < 2 ? 6000 + (24000 * t) / 2 : 30000;
+    const cap = (t) => { if (pre) return 4 * CAP96; return (t >= boot ? 4 : 2) * CAP96; };
+    let worst = 0, short = 0, path1 = "", path2 = "", bars = "";
+    for (let t = t0, i = 0; t <= t1 + 1e-9; t += 0.1, i++) {
+      const d = dem(t), c = cap(t); path1 += `${i ? "L" : "M"}${x(t).toFixed(1)} ${y(d).toFixed(1)}`; path2 += `${i ? "L" : "M"}${x(t).toFixed(1)} ${y(c).toFixed(1)}`;
+      if (d > c) { worst = Math.max(worst, (d - c) / d); short += 0.1; bars += `<rect x="${(x(t) - 2).toFixed(1)}" y="${y(d).toFixed(1)}" width="4.6" height="${(y(c) - y(d)).toFixed(1)}" fill="var(--red)" opacity=".85"/>`; }
+    }
+    $("#sp-peak").textContent = BN(Math.round(worst * 100)) + "%"; $("#sp-peak-ro").className = "ro" + (worst > 0 ? " hot" : " ok");
+    $("#sp-dur").textContent = short > 0 ? BN(Math.round(short * 10) / 10, 1) + " মিনিট" : "নেই";
+    const xt = [-2, 0, 2, 4, 6, 8, 10, 12];
+    $("#sp-svg").innerHTML = axes(W, H, L, T, pw, ph, xt.map(x), xt.map((t) => (t === 0 ? "ঘোষণা" : (t > 0 ? "+" : "−") + BN(Math.abs(t)) + " মি")),
+      [0, 10000, 20000, 30000, 40000].map(y), ["০", "১০k", "২০k", "৩০k", "৪০k"], "রিকোয়েস্ট / সেকেন্ড") +
+      `${bars}<path d="${path2}" fill="none" stroke="var(--work)" stroke-width="3"/><path d="${path1}" fill="none" stroke="var(--fg)" stroke-width="2.5" opacity=".8"/>`;
+  };
+  seg("sp-pre", spRender); $("#sp-boot").addEventListener("input", spRender); spRender();
+
+  // ---------- chapter 2: load balancer sim ----------
+  const LIGHT = 5, HEAVY = 5000, GAP = 100;
+  let lb;
+  const lbReset = () => { lb = { t: 0, n: 0, rr: 0, err: 0, last: null, q: { A: [], B: [], C: [] }, busyUntil: { A: 0, B: 0, C: 0 }, work: { A: 0, B: 0, C: 0 } }; lbRender(""); };
+  const alive = (k) => !(k === "C" && segVal("lb-cdown") === "1");
+  const advance = (t) => { for (const k of ["A", "B", "C"]) { // drop finished jobs
+    lb.q[k] = lb.q[k].filter((j) => j.end > t); } };
+  const pick = () => {
+    const algo = segVal("lb-algo"), hc = segVal("lb-hc") === "1";
+    let pool = ["A", "B", "C"]; if (hc) pool = pool.filter(alive);
+    if (algo === "lc") { let best = pool[0]; for (const k of pool) if (lb.q[k].length < lb.q[best].length) best = k; return best; }
+    const order = algo === "wrr" ? ["A", "A", "B", "C"].filter((k) => pool.includes(k)) : pool;
+    const k = order[lb.rr % order.length]; lb.rr++; return k;
+  };
+  const send = () => {
+    lb.t += GAP; advance(lb.t);
+    const heavyEvery = +segVal("lb-heavy"); const heavy = heavyEvery && lb.n % heavyEvery === 1; lb.n++;
+    const k = pick();
+    if (!alive(k)) { lb.err++; lb.last = { k, fail: true }; return `রিকোয়েস্ট ${BN(lb.n)} → ${k}: সার্ভার ডাউন, এরর`; }
+    const start = Math.max(lb.t, lb.busyUntil[k]), dur = heavy ? HEAVY : LIGHT, end = start + dur;
+    lb.busyUntil[k] = end; lb.q[k].push({ h: heavy, end }); lb.work[k] += dur;
+    lb.last = { k, wait: end - lb.t };
+    return `রিকোয়েস্ট ${BN(lb.n)} ${heavy ? "(ভারী)" : ""} → ${k}, শেষ হবে ${BN((end - lb.t) / 1000, 2)} সেকেন্ডে`;
+  };
+  const lbRender = (msg) => {
+    const g = $("#lb-grid"); g.innerHTML = "";
+    const maxQ = Math.max(1, ...["A", "B", "C"].map((k) => lb.q[k].length));
+    for (const k of ["A", "B", "C"]) {
+      const d = document.createElement("div"); const backlog = Math.max(0, lb.busyUntil[k] - lb.t);
+      d.className = "srv" + (!alive(k) ? " down" : backlog > 2000 ? " hot" : "");
+      d.innerHTML = `<h4><span>সার্ভার ${k}</span><span class="num">${alive(k) ? "" : "ডাউন"}</span></h4><div class="q">${lb.q[k].map((j) => `<i class="${j.h ? "h" : ""}"></i>`).join("")}</div>
+        <div class="stat">খোলা কানেকশন: <b>${BN(lb.q[k].length)}</b> · জমা কাজ: <b>${BN(backlog / 1000, 1)} সে</b></div>`;
+      g.appendChild(d);
+    }
+    $("#lb-sent").textContent = BN(lb.n);
+    $("#lb-err").textContent = BN(lb.err); $("#lb-err-ro").className = "ro" + (lb.err ? " hot" : "");
+    const w = lb.last && !lb.last.fail ? lb.last.wait : 0;
+    $("#lb-wait").innerHTML = lb.last ? (lb.last.fail ? "এরর" : `${BN(w / 1000, 2)}<small> সে</small>`) : "—";
+    $("#lb-wait-ro").className = "ro" + (w > 1000 || (lb.last && lb.last.fail) ? " hot" : "");
+    $("#lb-log").textContent = msg;
+  };
+  ["lb-algo", "lb-heavy"].forEach((id) => seg(id, lbReset));
+  ["lb-cdown", "lb-hc"].forEach((id) => seg(id, () => lbRender("")));
+  $("#lb-one").addEventListener("click", () => lbRender(send()));
+  $("#lb-run").addEventListener("click", () => { let m = ""; for (let i = 0; i < 30; i++) m = send(); lbRender("শেষটা: " + m); });
+  $("#lb-reset").addEventListener("click", lbReset);
+  lbReset(); for (let i = 0; i < 30; i++) send(); lbRender("উদাহরণ: round robin, প্রতি তিনটার একটা ভারী, ৩০টা রিকোয়েস্ট পাঠানো হয়েছে।");
+
+  const haRender = () => { const pair = segVal("ha-pair") === "2", down = segVal("ha-down") === "1";
+    let t, ok;
+    if (!down) { ok = true; t = pair ? "active কাজ করছে, passive অপেক্ষায়। প্রতি সেকেন্ডে heartbeat: \"আমি আছি\"।" : "চলছে। কিন্তু এই load balancer-ই এখন single point of failure।"; }
+    else if (!pair) { ok = false; t = "load balancer ডাউন: সার্ভারগুলো পুরোপুরি সুস্থ, কিন্তু কেউ পৌঁছাতে পারছে না। এরর ১০০%।"; }
+    else { ok = true; t = "heartbeat থেমে গেল। standby virtual IP নিজের করে নিল, কয়েক সেকেন্ডে ট্রাফিক চালু। ইউজার একই ঠিকানাতেই আছে।"; }
+    $("#ha-flag").className = "flagline" + (ok ? " ok" : ""); $("#ha-t").textContent = t; };
+  seg("ha-pair", haRender); seg("ha-down", haRender); haRender();
+
+  const l7 = () => { const p = $("#l7-path").value.trim() || "/";
+    $("#l4-out").textContent = "যেকোনো একটা সার্ভার (পাথ দেখে না)";
+    $("#l7-out").textContent = p.startsWith("/api") ? "API সার্ভারের pool" : p.startsWith("/images") ? "আলাদা ইমেজ সার্ভিস" : "সাধারণ ওয়েব সার্ভারের pool"; };
+  $("#l7-path").addEventListener("input", l7);
+  $$("[data-path]").forEach((b) => b.addEventListener("click", () => { $("#l7-path").value = b.dataset.path; l7(); }));
+  l7();
+
+  // ---------- chapter 3: Nusrat's session ----------
+  const CART = ["গরুর এক ভাগ", "একটা ছাগল"];
+  let st;
+  const stReset = () => { st = { n: 0, rr: 1, aDown: false, aLost: false, loggedOut: false, last: null, hist: [] };
+    st.hist.push({ t: "লগ ইন → সার্ভার A, কার্টে ২টা জিনিস", bad: false }); st.last = { k: "A", ok: true }; stRender(); };
+  const stMode = () => segVal("st-mode");
+  const stServe = () => {
+    const mode = stMode(); st.n++;
+    let k;
+    if (mode === "sticky") k = st.aDown ? "B" : "A";
+    else { const order = ["A", "B", "C"].filter((x) => !(x === "A" && st.aDown)); k = order[st.rr % order.length]; st.rr++; }
+    let ok;
+    if (mode === "mem" || mode === "sticky") ok = k === "A" && !st.aLost && !st.loggedOut;
+    else if (mode === "jwt") ok = true; // the token is still valid even after "logout"
+    else ok = !st.loggedOut;
+    st.last = { k, ok };
+    let t = `পেজ ${BN(st.n)} → সার্ভার ${k}: `;
+    if (ok) t += mode === "jwt" && st.loggedOut ? "লগ আউটের পরেও token চলছে (মেয়াদ শেষ হয়নি)" : "লগ ইন করা, কার্টে ২টা";
+    else t += st.loggedOut ? "লগ আউট করা" : (mode === "mem" || mode === "sticky") && st.aLost ? "session হারিয়ে গেছে · কার্ট খালি" : "\"আবার লগ ইন করুন\"";
+    st.hist.unshift({ t, bad: !ok || (mode === "jwt" && st.loggedOut) }); stRender();
+  };
+  const stRender = () => {
+    const mode = stMode(), ok = st.last.ok;
+    const s = $("#st-status"); s.className = "st " + (ok ? "good" : "bad");
+    s.textContent = ok ? "নুসরাত · লগ ইন করা" : "আবার লগ ইন করুন";
+    $("#st-cart").innerHTML = ok ? CART.map((c) => `<li>${c}</li>`).join("") : "<li>কার্ট খালি</li>";
+    $("#st-servers").innerHTML = ["A", "B", "C"].map((k) => `<span class="${k === st.last.k ? "on" : ""} ${k === "A" && st.aDown ? "down" : ""}">${k}</span>`).join("");
+    $("#st-hist").innerHTML = st.hist.slice(0, 12).map((h) => `<div class="${h.bad ? "bad" : ""}">${h.t}</div>`).join("");
+    const P = { mem: ["+০ ms", "না", "না"], sticky: ["+০ ms", "না", "সীমিত"], store: ["+১ ms", "হ্যাঁ", "হ্যাঁ"], jwt: ["+০ ms", "হ্যাঁ", "হ্যাঁ"] }[mode];
+    $("#st-extra").textContent = P[0]; $("#st-surv").textContent = P[1]; $("#st-scale").textContent = P[2];
+  };
+  seg("st-mode", stReset);
+  $("#st-next").addEventListener("click", stServe);
+  $("#st-crash").addEventListener("click", () => { if (st.aDown) return; st.aDown = true; st.aLost = true;
+    st.hist.unshift({ t: "সার্ভার A ক্র্যাশ" + (stMode() === "mem" || stMode() === "sticky" ? ": মেমোরির session হারিয়ে গেল" : ": session store-এ নিরাপদ"), bad: true }); stServe(); });
+  $("#st-logout").addEventListener("click", () => { st.loggedOut = true;
+    st.hist.unshift({ t: stMode() === "jwt" ? "লগ আউট চাপা হলো, কিন্তু token মেয়াদ পর্যন্ত বৈধ" : "লগ আউট: session মুছে ফেলা হলো", bad: false }); stServe(); });
+  $("#st-reset").addEventListener("click", stReset);
+  stReset();
+
+  const fRender = () => { const disk = segVal("f-mode") === "disk";
+    $("#f-out").innerHTML = ["A", "B", "C"].map((k) => { const okk = !disk || k === "A";
+      return `<div class="card"><div class="k">পেজ এলো সার্ভার ${k} থেকে</div><div class="v" style="color:${okk ? "var(--work)" : "var(--red)"}">${okk ? "goru.jpg দেখা যাচ্ছে" : "ভাঙা ছবি: ফাইলটাই নেই"}</div></div>`; }).join(""); };
+  seg("f-mode", fRender); fRender();
+})();
+</script>
+
+</body>
+</html>
