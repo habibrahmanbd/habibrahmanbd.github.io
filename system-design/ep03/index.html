@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>পর্ব ৩ · হাতের কাছে | বাংলায় সিস্টেম ডিজাইন</title>
+<meta name="description" content="cache থাকতেও জামাতের পরে ডাটাবেস ১০০% কেন? নিজে hit rate, TTL, Bloom filter আর CDN-এর edge বদলে দেখুন।">
+<link rel="canonical" href="https://habibrahman.me/system-design/ep03/">
+<link rel="icon" type="image/x-icon" href="/assets/H_1.ico">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Habibur Rahman">
+<meta property="og:locale" content="bn_BD">
+<meta property="og:title" content="পর্ব ৩ · হাতের কাছে | বাংলায় সিস্টেম ডিজাইন">
+<meta property="og:description" content="cache থাকতেও জামাতের পরে ডাটাবেস ১০০% কেন? নিজে hit rate, TTL, Bloom filter আর CDN-এর edge বদলে দেখুন।">
+<meta property="og:url" content="https://habibrahman.me/system-design/ep03/">
+<meta property="og:image" content="https://habibrahman.me/system-design/img/ep03.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="পর্ব ৩ · হাতের কাছে | বাংলায় সিস্টেম ডিজাইন">
+<meta name="twitter:description" content="cache থাকতেও জামাতের পরে ডাটাবেস ১০০% কেন? নিজে hit rate, TTL, Bloom filter আর CDN-এর edge বদলে দেখুন।">
+<meta name="twitter:image" content="https://habibrahman.me/system-design/img/ep03.jpg">
+<script src="/assets/theme-toggle.js" defer></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700&family=Tiro+Bangla&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: one reading column; two chapters, each a story step-through above live instruments (same system as episode 1). The flag's red disc marks the one thing to look at. */
+:root {
+  --bg: #eef3ef; --surface: #ffffff; --surface-2: #e2ebe5; --fg: #0e2a20; --muted: #4b6459; --line: #c6d6cc;
+  --green: #006a4e; --red: #d4192f; --gold: #8a6a24; --work: #1d8660; --track: #d5e2da; --heavy: #b8892f;
+  --display: "Tiro Bangla", "Noto Serif Bengali", serif;
+  --body: "Noto Sans Bengali", system-ui, sans-serif;
+  --mono: "JetBrains Mono", "Noto Sans Bengali", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #04291f; --surface: #08372a; --surface-2: #0d4433; --fg: #f4ebe0; --muted: #b6c6bd; --line: #1a5744;
+  --green: #2f9e78; --red: #f42a41; --gold: #c9a45c; --work: #7fd1ad; --track: #0f4a39; --heavy: #c9a45c; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #04291f; --surface: #08372a; --surface-2: #0d4433; --fg: #f4ebe0; --muted: #b6c6bd; --line: #1a5744;
+  --green: #2f9e78; --red: #f42a41; --gold: #c9a45c; --work: #7fd1ad; --track: #0f4a39; --heavy: #c9a45c; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 17px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 64px; }
+.wrap { max-width: 980px; margin: 0 auto; }
+h1, h2, h3 { font-family: var(--display); font-weight: 400; line-height: 1.25; text-wrap: balance; margin: 0; }
+p { margin: 0; }
+a { color: var(--green); }
+:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; border-radius: 6px; }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+
+.hero { display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: center; padding-block: 40px 28px; border-bottom: 1px solid var(--line); }
+.flag { width: 150px; aspect-ratio: 5 / 3; max-width: 100%; background: var(--green); border-radius: 10px; position: relative; flex: none; }
+.flag::after { content: ""; position: absolute; left: 45%; top: 50%; width: 40%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: #f42a41; }
+.kicker { font-weight: 600; color: var(--gold); letter-spacing: .02em; }
+.hero h1 { font-size: clamp(34px, 6vw, 56px); margin-top: 2px; }
+.hero .lede { margin-top: 8px; max-width: 62ch; color: var(--muted); }
+.hero .meta { margin-top: 10px; font-size: 15px; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+@media (max-width: 560px) { .hero { grid-template-columns: 1fr; } .flag { width: 110px; } }
+
+nav.toc { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); display: flex; gap: 8px; flex-wrap: wrap; padding-block: 12px; border-bottom: 1px solid var(--line); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+nav.toc a { text-decoration: none; color: var(--fg); padding: 4px 14px; border-radius: 999px; border: 1px solid var(--line); font-weight: 500; font-size: 15px; }
+nav.toc a:hover { border-color: var(--green); }
+
+section.ch { padding-block: 44px 8px; scroll-margin-top: 64px; }
+.ch-head { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+.ch-head .no { font-family: var(--display); font-size: 22px; color: var(--gold); }
+.ch-head h2 { font-size: clamp(28px, 4.6vw, 40px); }
+.ch-head .en { color: var(--muted); font-size: 15px; }
+.story { margin-top: 10px; max-width: 66ch; }
+
+.stepper { margin-top: 22px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 22px; }
+.steps-nav { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.steps-nav .dots { display: flex; gap: 6px; flex: 1; min-width: 120px; }
+.steps-nav .dots i { height: 6px; flex: 1; border-radius: 3px; background: var(--track); }
+.steps-nav .dots i.on { background: var(--green); }
+.btn { font: 600 15px var(--body); border-radius: 999px; padding: 6px 16px; border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); cursor: pointer; }
+.btn:hover { border-color: var(--green); }
+.btn.primary { background: var(--green); border-color: var(--green); color: #fff; }
+.btn.warn { border-color: var(--red); color: var(--red); background: transparent; }
+.btn[disabled] { opacity: .45; cursor: default; }
+.step-body { margin-top: 14px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: start; min-height: 7em; }
+.step-body h3 { font-size: 24px; }
+.step-body p { margin-top: 6px; max-width: 60ch; }
+.step-nums { display: grid; gap: 4px; min-width: 180px; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
+.step-nums div { display: flex; justify-content: space-between; gap: 14px; }
+.step-nums b { font-family: var(--mono); }
+.step-nums b.hot { color: var(--red); }
+@media (max-width: 640px) { .step-body { grid-template-columns: 1fr; } }
+
+.inst { margin-top: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 22px; }
+.inst h3 { font-size: 22px; }
+.inst .sub { color: var(--muted); font-size: 15px; margin-top: 2px; }
+.controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 24px; margin-top: 16px; }
+.ctl { min-width: 0; }
+.ctl > label, .ctl > .lab { display: flex; justify-content: space-between; gap: 10px; font-weight: 500; font-size: 15px; }
+.ctl label b { font-family: var(--mono); font-weight: 700; color: var(--fg); }
+input[type=range] { width: 100%; accent-color: var(--green); }
+input[type=text] { width: 100%; font: 500 16px var(--mono); padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; margin-top: 4px; }
+.seg button { font: 600 14px var(--body); padding: 5px 14px; border: 0; background: transparent; color: var(--fg); cursor: pointer; }
+.seg button[aria-pressed=true] { background: var(--green); color: #fff; }
+.presets { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+
+.readouts { display: flex; flex-wrap: wrap; gap: 12px 36px; margin-top: 16px; }
+.ro .k { color: var(--muted); font-size: 14px; }
+.ro .v { font-family: var(--mono); font-weight: 700; font-size: 28px; line-height: 1.15; }
+.ro .v small { font-size: 15px; color: var(--muted); font-weight: 500; }
+.ro.hot .v { color: var(--red); }
+.ro.ok .v { color: var(--work); }
+.note { margin-top: 12px; font-size: 14px; color: var(--muted); max-width: 72ch; }
+.flagline { margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); font-weight: 600; font-size: 15px; display: flex; gap: 10px; align-items: center; }
+.flagline .disc { width: 14px; height: 14px; border-radius: 50%; background: var(--red); flex: none; }
+.flagline.ok .disc { background: var(--work); }
+.chart { margin-top: 12px; overflow-x: auto; }
+.chart svg { display: block; width: 100%; min-width: 320px; height: auto; }
+.chart text { font-family: var(--body); }
+
+.lesson { margin-top: 24px; padding: 18px 22px; border-radius: 16px; background: var(--surface-2); display: flex; gap: 16px; align-items: center; }
+.lesson .disc { width: 22px; height: 22px; border-radius: 50%; background: var(--red); flex: none; }
+.lesson p { font-family: var(--display); font-size: 22px; line-height: 1.4; }
+.recap { margin-top: 20px; display: grid; gap: 10px; }
+.recap div { display: grid; grid-template-columns: 26px 1fr; gap: 12px; align-items: baseline; font-size: 18px; }
+.recap div::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--red); }
+.payoff { margin-top: 22px; font-family: var(--display); font-size: clamp(30px, 5vw, 44px); }
+footer { margin-top: 56px; padding-top: 22px; border-top: 1px solid var(--line); font-size: 15px; color: var(--muted); display: grid; gap: 6px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* episode 3 additions */
+.bits { display: grid; grid-template-columns: repeat(64, minmax(0, 1fr)); gap: 2px; margin-top: 14px; max-width: 720px; }
+@media (max-width: 640px) { .bits { grid-template-columns: repeat(32, minmax(0, 1fr)); } }
+.bits i { aspect-ratio: 1; border-radius: 2px; background: var(--track); }
+.bits i.on { background: var(--green); }
+.bits i.probe { outline: 2px solid var(--red); outline-offset: -1px; }
+.bits i.probe.on { background: var(--work); }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 14px; }
+.card { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: var(--surface-2); min-width: 0; }
+.card .k { font-size: 14px; color: var(--muted); }
+.card .v { font-weight: 700; font-size: 18px; margin-top: 2px; overflow-wrap: anywhere; }
+.card .v.bad { color: var(--red); } .card .v.good { color: var(--work); }
+.code { font-family: var(--mono); font-size: 15px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 14px; margin-top: 6px; }
+.legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+
+.sitebar { max-width: 980px; margin: 0 auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-block: 14px; font-size: 15px; }
+.sitebar .home { font-weight: 700; color: var(--fg); text-decoration: none; margin-right: auto; }
+.sitebar a { color: var(--fg); text-decoration: none; }
+.sitebar nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sitebar nav a { padding: 3px 12px; border-radius: 999px; border: 1px solid var(--line); }
+.sitebar nav a:hover, .sitebar button:hover { border-color: var(--green); }
+.sitebar button { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; display: grid; place-items: center; padding: 0; }
+.sitebar button svg { width: 18px; height: 18px; }
+.sitebar .sun-i { display: none; }
+:root[data-theme="dark"] .sitebar .sun-i { display: block; } :root[data-theme="dark"] .sitebar .moon-i { display: none; }
+.epnav { max-width: 980px; margin: 28px auto 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.epnav a { display: block; padding: 14px 18px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); text-decoration: none; min-width: 0; }
+.epnav a:hover { border-color: var(--green); }
+.epnav small { display: block; color: var(--muted); font-size: 14px; }
+.epnav b { font-family: var(--display); font-weight: 400; font-size: 21px; }
+.epnav .next { text-align: right; }
+.video { margin: 24px 0 8px; }
+.video .frame { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #000; border: 1px solid var(--line); }
+.video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.video figcaption { margin-top: 8px; font-size: 15px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="sitebar"><a class="home" href="../../index.html">হাবিবুর রহমান</a><nav><a href="../index.html">বাংলায় সিস্টেম ডিজাইন</a><a href="https://www.youtube.com/@_habib" target="_blank" rel="noopener">YouTube</a><button type="button" onclick="toggleTheme()" aria-label="লাইট / ডার্ক থিম"><svg class="moon-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="sun-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button></nav></header>
+
+<div class="wrap">
+  <header class="hero">
+    <div class="flag" role="img" aria-label="বাংলাদেশের পতাকা"></div>
+    <div>
+      <div class="kicker">পর্ব ৩ · ইন্টারঅ্যাকটিভ পেজ</div>
+      <h1>হাতের কাছে</h1>
+      <p class="lede">ঈদুল আযহার সকাল। জামাত শেষ হতেই সবাই একসাথে খুলল ছবিঘর, আর রাফির ফোনে অ্যালার্ট: ডাটাবেস ১০০%। অথচ আগের রাতেই সে cache বসিয়েছিল। এখানে নিজে hit rate, TTL, Bloom filter আর CDN-এর edge বদলে দেখুন কী হয়েছিল।</p>
+      <div class="meta"><span>ভিডিও: <a href="https://www.youtube.com/watch?v=OB8cBiQ7FYQ" target="_blank" rel="noopener">YouTube-এ দেখুন</a></span><span>হাবিবুর রহমান · <a href="https://habibrahman.me" target="_blank" rel="noopener">habibrahman.me</a></span></div>
+    </div>
+  </header>
+
+  <figure class="video"><div class="frame"><iframe src="https://www.youtube-nocookie.com/embed/OB8cBiQ7FYQ?rel=0" title="পর্ব ৩: হাতের কাছে (ভিডিও)" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div><figcaption>পুরো পর্বটা এখানেই দেখুন (১৬:০৫ মিনিট, বাংলা সাবটাইটেলসহ), তারপর নিচে নিজে সংখ্যা বদলে দেখুন। <a href="https://www.youtube.com/watch?v=OB8cBiQ7FYQ" target="_blank" rel="noopener">YouTube-এ খুলুন</a></figcaption></figure>
+
+  <nav class="toc" aria-label="অধ্যায়">
+    <a href="#cache">১ · Caching</a>
+    <a href="#cdn">২ · CDN</a>
+    <a href="#recap">সারসংক্ষেপ</a>
+  </nav>
+
+  <!-- ================= Chapter 1 ================= -->
+  <section class="ch" id="cache">
+    <div class="ch-head"><span class="no">অধ্যায় ১</span><h2>আম্মার টেবিল</h2><span class="en">Caching</span></div>
+    <p class="story">ঈদের আগের রাত। সার্ভারগুলো আরামে, কিন্তু সব রিকোয়েস্ট জমছে এক ডাটাবেসের সামনে। রাত একটায় আম্মা সেমাই রেঁধে টেবিলে রাখছেন: “কাল সকালে মেহমান আসবে, টেবিল থেকেই দেব।” ধাপে ধাপে দেখুন সেই টেবিল থেকে ঈদের দুপুর পর্যন্ত কী কী হলো।</p>
+    <div class="stepper" data-steps="s1">
+      <div class="steps-nav"><button class="btn" type="button" data-prev>← আগের</button><div class="dots"></div><button class="btn primary" type="button" data-next>পরের ধাপ →</button></div>
+      <div class="step-body"></div>
+    </div>
+
+    <div class="inst">
+      <h3>টেবিলে কতটা রাখবেন: hit rate</h3>
+      <p class="sub">সার্ভার আগে টেবিলে (cache) খোঁজে। পেলে hit, প্রায় ১ ms। না পেলে miss: রান্নাঘর (ডাটাবেস) থেকে এনে একটা কপি টেবিলে রেখে দেয়।</p>
+      <div class="presets">
+        <button class="btn" type="button" data-hr="0">cache নেই</button>
+        <button class="btn" type="button" data-hr="80">রাতে · ৮০%</button>
+        <button class="btn" type="button" data-hr="95">ঠিক জিনিস রেখে · ৯৫%</button>
+        <button class="btn" type="button" data-hr="40">stampede · ৪০%</button>
+      </div>
+      <div class="controls">
+        <div class="ctl"><label for="hr">hit rate <b id="hr-v"></b></label><input type="range" id="hr" min="0" max="99" step="1" value="80"></div>
+        <div class="ctl"><label for="dbms">ডাটাবেস থেকে একটা রিড <b id="dbms-v"></b></label><input type="range" id="dbms" min="10" max="100" step="5" value="20"></div>
+      </div>
+      <div class="readouts">
+        <div class="ro"><div class="k">প্রতি ১০০ রিডে রান্নাঘরে যায়</div><div class="v" id="hr-miss"></div></div>
+        <div class="ro"><div class="k">গড় রিডের সময়</div><div class="v" id="hr-avg"></div></div>
+        <div class="ro" id="hr-load-ro"><div class="k">ডাটাবেসের ভার (cache ছাড়া = ১০০)</div><div class="v" id="hr-load"></div></div>
+      </div>
+      <div class="flagline" id="hr-flag"><span class="disc"></span><span id="hr-flag-t"></span></div>
+      <p class="note">ছোট বদলও কেন বড়: miss ধীর, তাই hit rate ৮০% থেকে ৯৫% মানে রান্নাঘরে যাওয়া রিকোয়েস্ট ২০ থেকে ৫, চার ভাগের এক ভাগ। ভিডিওর মাপা সংখ্যা: cache ছাড়া ডাটাবেস ৯২%, ৯৫তম পার্সেন্টাইল ৪৫০ ms; ৮০%-এ ডাটাবেস ২৫%, ৪০ ms; ৯৫%-এ ৮%, ২৫ ms। এখানে ডাটাবেসের রিড-সময় একটা ধরে নেওয়া মান, বদলে দেখুন।</p>
+    </div>
+
+    <div class="inst">
+      <h3>ঈদের সকাল: হোম ফিডের মেয়াদ শেষ</h3>
+      <p class="sub">সবচেয়ে জনপ্রিয় বাটি, সেকেন্ডে ২,০০০ জন চাইছে। TTL ৬০ সেকেন্ড শেষ, বাটি খালি। ডাটাবেস থেকে নতুন করে আনতে যত সময় লাগে, ততক্ষণ যারা আসে তাদের কী হয়?</p>
+      <div class="controls">
+        <div class="ctl"><label for="sp-rate">হট key-র রিড / সেকেন্ড <b id="sp-rate-v"></b></label><input type="range" id="sp-rate" min="100" max="5000" step="100" value="2000"></div>
+        <div class="ctl"><label for="sp-fetch">ডাটাবেস থেকে আনতে <b id="sp-fetch-v"></b></label><input type="range" id="sp-fetch" min="20" max="1000" step="20" value="200"></div>
+        <div class="ctl"><div class="lab">miss হলে</div><div class="seg" id="sp-mode"><button type="button" aria-pressed="true" data-v="herd">সবাই রান্নাঘরে ছোটে</button><button type="button" aria-pressed="false" data-v="sf">একজন যায় · single-flight</button></div></div>
+      </div>
+      <div class="readouts">
+        <div class="ro" id="sp-db-ro"><div class="k">একই জিনিসের জন্য ডাটাবেসে রিকোয়েস্ট</div><div class="v" id="sp-db"></div></div>
+        <div class="ro"><div class="k">বাকিরা অপেক্ষা করে</div><div class="v" id="sp-wait"></div></div>
+      </div>
+      <div class="flagline" id="sp-flag"><span class="disc"></span><span id="sp-flag-t"></span></div>
+      <p class="note">হিসাব: আনতে যত সময়, ততক্ষণ আসা সব রিকোয়েস্ট miss করে (রিড/সেকেন্ড × আনার সময়)। single-flight-এ প্রথম miss একটা ছোট lock নেয়, একাই আনে, বাকিরা কয়েক মিলিসেকেন্ড অপেক্ষা করে একই উত্তর পায়। আম্মার আরও দুই অভ্যাস: মেয়াদের একটু আগেই refresh, আর সব বাটির TTL-এ একটু এলোমেলো jitter, যাতে সব একসাথে খালি না হয়।</p>
+    </div>
+
+    <div class="inst">
+      <h3>দরজায় আজকের রান্নার তালিকা: Bloom filter</h3>
+      <p class="sub">ক্রলার এমন আইডি চায় যা কখনো ছিল না। প্রতিটা নিশ্চিত miss। সার্ভারের মেমোরিতে সব আসল আইডির একটা bit-এর সেট রাখুন। এখানে আসল আইডি ১ থেকে ৪০০, প্রতিটা আইডি কয়েকটা bit জ্বালায়।</p>
+      <div class="controls">
+        <div class="ctl"><label for="bf-id">যে আইডি খুঁজবেন: /cow/…</label><input type="text" id="bf-id" value="99900021" inputmode="numeric" autocomplete="off" spellcheck="false"></div>
+        <div class="ctl"><label for="bf-bpk">প্রতি আইডিতে bit <b id="bf-bpk-v"></b></label><input type="range" id="bf-bpk" min="2" max="16" step="1" value="10"></div>
+      </div>
+      <div class="presets"><button class="btn" type="button" data-bf="42">৪২ (আসল)</button><button class="btn" type="button" data-bf="99900021">99900021 (ক্রলার)</button><button class="btn" type="button" id="bf-scan">১০,০০০ ভুয়া আইডি চালান</button></div>
+      <div class="pair">
+        <div class="card"><div class="k">Bloom filter বলে</div><div class="v" id="bf-say"></div></div>
+        <div class="card"><div class="k">আসলে</div><div class="v" id="bf-truth"></div></div>
+      </div>
+      <div class="bits" id="bf-bits" aria-hidden="true"></div>
+      <div class="readouts">
+        <div class="ro"><div class="k">মোট মেমোরি</div><div class="v" id="bf-mem"></div></div>
+        <div class="ro"><div class="k">ভুল “সম্ভবত আছে” (তত্ত্বে)</div><div class="v" id="bf-fp"></div></div>
+        <div class="ro"><div class="k">১০,০০০ ভুয়া আইডিতে মাপা</div><div class="v" id="bf-scan-v">—</div></div>
+      </div>
+      <p class="note">Bloom filter যা আছে তাকে কখনো “নেই” বলে না; মাঝে মাঝে যা নেই তাকে “সম্ভবত আছে” বলে, তখন রিকোয়েস্টটা স্বাভাবিক পথে যায়। ১% ভুলের জন্য প্রতি আইডিতে ~১০ bit (তত্ত্বে ৯.৬)। উপরের ছক পুরো filter-এর একটা অংশ দেখায়; লাল দাগ = আপনার আইডির bit। আরেকটা সমাধান negative caching: “নেই” উত্তরটাও অল্প সময়ের জন্য, যেমন ৩০ সেকেন্ড, cache-এ রাখা।</p>
+    </div>
+
+    <div class="lesson"><span class="disc"></span><p>প্রথম শিক্ষা: যা বারবার লাগে আর কম বদলায়, তা হাতের কাছে রাখুন — তবে আগেই ঠিক করে রাখুন, কপি পুরনো হলে, জায়গা ফুরালে, আর একসাথে মেয়াদ শেষ হলে কী হবে।</p></div>
+  </section>
+
+  <!-- ================= Chapter 2 ================= -->
+  <section class="ch" id="cdn">
+    <div class="ch-head"><span class="no">অধ্যায় ২</span><h2>ব্রিক লেনের দোকান</h2><span class="en">Content Delivery · CDN</span></div>
+    <p class="story">ঈদের সন্ধ্যা। নিউ ইয়র্ক থেকে মামার মেসেজ: “একেকটা ছবি খুলতে এত সময় লাগে কেন?” লন্ডন থেকে খালারও একই অভিযোগ। cache তো আছে, কিন্তু সেটাও বসে আছে ঢাকায়।</p>
+    <div class="stepper" data-steps="s2">
+      <div class="steps-nav"><button class="btn" type="button" data-prev>← আগের</button><div class="dots"></div><button class="btn primary" type="button" data-next>পরের ধাপ →</button></div>
+      <div class="step-body"></div>
+    </div>
+
+    <div class="inst">
+      <h3>দূরত্বের দাম</h3>
+      <p class="sub">একটা পেজে অনেকগুলো round trip। CDN থাকলে ছবি, স্ক্রিপ্টের মতো সবার জন্য এক জিনিস আসে পাড়ার দোকান (edge) থেকে; ব্যক্তিগত HTML তখনও ঢাকা (origin) থেকে।</p>
+      <div class="controls">
+        <div class="ctl"><div class="lab">কে খুলছে</div><div class="seg" id="lt-city"><button type="button" aria-pressed="false" data-v="lon">খালা · লন্ডন</button><button type="button" aria-pressed="true" data-v="nyc">মামা · নিউ ইয়র্ক</button></div></div>
+        <div class="ctl"><label for="lt-rt">পেজে round trip <b id="lt-rt-v"></b></label><input type="range" id="lt-rt" min="1" max="12" step="1" value="5"></div>
+        <div class="ctl"><div class="lab">ছবি আসে</div><div class="seg" id="lt-cdn"><button type="button" aria-pressed="true" data-v="none">ঢাকা থেকে</button><button type="button" aria-pressed="false" data-v="cold">CDN · edge খালি</button><button type="button" aria-pressed="false" data-v="warm">CDN · edge-এ আছে</button></div></div>
+      </div>
+      <div class="chart"><svg id="lt-svg" viewBox="0 0 640 120" role="img" aria-label="পেজের round trip গুলোর সময়"></svg></div>
+      <div class="legend"><span style="--c:var(--red)">ঢাকা (origin) পর্যন্ত</span><span style="--c:var(--work)">কাছের edge পর্যন্ত</span></div>
+      <div class="readouts">
+        <div class="ro" id="lt-tot-ro"><div class="k">পেজ খুলতে (কমপক্ষে)</div><div class="v" id="lt-tot"></div></div>
+      </div>
+      <p class="note">round trip: লন্ডন ↔ ঢাকা ১০০ ms-এর বেশি, নিউ ইয়র্ক ↔ ঢাকা ২০০ ms-এর বেশি (ফাইবারে আলোর গতিতে সোজা পথেই যথাক্রমে ~৮০ ও ~১২৭ ms; বাস্তব পথ লম্বা)। এখানে ঠিক ১০০ আর ২০০ ধরা হয়েছে, তাই ফলাফল “কমপক্ষে”। edge পর্যন্ত ~১০ ms। প্রথম round trip ব্যক্তিগত HTML, সেটা সবসময় origin-এ যায়। edge খালি থাকলে প্রথম ছবিটা edge নিজে ঢাকা থেকে আনে (pull-through), তারপর থেকে কাছেই।</p>
+    </div>
+
+    <div class="inst">
+      <h3>ঢাকার কারখানায় কত চাপ?</h3>
+      <p class="sub">সারা পৃথিবী থেকে ছবির রিকোয়েস্ট। edge যতটা নিজে সামলায়, বাকিটা origin-এ যায়।</p>
+      <div class="presets">
+        <button class="btn" type="button" data-or="0">CDN নেই</button>
+        <button class="btn" type="button" data-or="90">CDN · ৯০%</button>
+        <button class="btn" type="button" data-or="97">edge গরম · ৯৭%</button>
+      </div>
+      <div class="controls">
+        <div class="ctl"><label for="or-hit">edge hit rate <b id="or-hit-v"></b></label><input type="range" id="or-hit" min="0" max="99" step="1" value="90"></div>
+        <div class="ctl"><div class="lab">origin shield</div><div class="seg" id="or-shield"><button type="button" aria-pressed="true" data-v="0">নেই</button><button type="button" aria-pressed="false" data-v="1">আছে</button></div></div>
+      </div>
+      <div class="readouts">
+        <div class="ro"><div class="k">মোট রিকোয়েস্ট / সেকেন্ড</div><div class="v">৯,০০০</div></div>
+        <div class="ro" id="or-load-ro"><div class="k">origin-এ পৌঁছায় / সেকেন্ড</div><div class="v" id="or-load"></div></div>
+        <div class="ro" id="or-viral-ro"><div class="k">নতুন ভাইরাল ছবি: origin-এ একসাথে</div><div class="v" id="or-viral"></div></div>
+      </div>
+      <p class="note">ভিডিওর সংখ্যা: ৯,০০০ রিকোয়েস্ট/সেকেন্ড, edge ৯০% সামলালে origin ৯০০। নতুন ছবি ভাইরাল হলে শত শত edge প্রত্যেকে একবার করে miss করে (এখানে ৩০০টা edge ধরা), সব একসাথে ঢাকায়, সকালের সেই stampede। shield থাকলে edge miss করে shield-এ যায়, origin-এ যায় শুধু shield, প্রতিটা ফাইল একবার। ভিডিওতে shield-এর পর origin সেকেন্ডে ১২০।</p>
+    </div>
+
+    <div class="inst">
+      <h3>নতুন লোগো: নামেই সংস্করণ</h3>
+      <p class="sub">edge-এর তাকে পুরনো <span class="code">logo.png</span>, এক দিনের TTL। purge করা যায়, কিন্তু প্রতিবার কাউকে মনে করতে হয়, আর ইউজারের ব্রাউজারের কপিতে purge পৌঁছায় না। দোকানদারের সমাধান: নতুন ব্যাচ, নতুন নম্বর।</p>
+      <div class="controls"><div class="ctl"><label for="hs-txt">লোগো ফাইলের ভেতরটা (যা খুশি বদলান)</label><input type="text" id="hs-txt" value="ছবিঘর · ঈদ মোবারক" autocomplete="off" spellcheck="false"></div></div>
+      <div class="pair">
+        <div class="card"><div class="k">একই নামে বদলালে</div><div class="v code" id="hs-plain">logo.png</div></div>
+        <div class="card"><div class="k">ভেতরের hash নামে বসালে</div><div class="v code good" id="hs-hash"></div></div>
+      </div>
+      <p class="note">ফাইলের ভেতর বদলালেই নাম বদলায়, তাই প্রতিটা নামের ফাইল এক বছর তাকে থাকলেও ভুল হয় না। HTML-এর TTL ছোট, সে সবসময় সবচেয়ে নতুন নামটা দেখায়। Vite বা webpack নিজেই নামে এই hash বসায়। (এখানে hash একটা ছোট ডেমো হিসাব; ভিডিওর <span class="code">logo.3f9a.png</span>-এর মতো দেখতে।)</p>
+    </div>
+
+    <div class="inst">
+      <h3>খালার প্রিন্ট অর্ডার</h3>
+      <p class="sub">বিকেলে একটা কনফিগ বদল: “সব পেজ ৫ মিনিট cache করো।” লন্ডনের আরেকজন নিজের অর্ডার খুললেন, তার পরপরই খালা।</p>
+      <div class="controls">
+        <div class="ctl"><div class="lab">অর্ডার পেজের header</div><div class="seg" id="pv-mode"><button type="button" aria-pressed="true" data-v="pub">কিছু নেই (সব cache)</button><button type="button" aria-pressed="false" data-v="priv">Cache-Control: private</button></div></div>
+      </div>
+      <div class="pair" id="pv-out"></div>
+      <p class="note">যে পেজ “কে দেখছে” তার ওপর নির্ভর করে, তাতে লিখুন <span class="code">Cache-Control: private</span> বা <span class="code">no-store</span>: edge সেটা রাখে না, সোজা origin-এ পাঠায়। নিয়ম: সবকিছু ডিফল্টে private; পাবলিক জিনিস cache করুন জেনে-বুঝে।</p>
+    </div>
+
+    <div class="lesson"><span class="disc"></span><p>দ্বিতীয় শিক্ষা: দূরত্বকে হারানো যায় না, এড়ানো যায় — জিনিসটা মানুষের কাছে নিয়ে যান। নতুন ভার্সনে নতুন নাম দিন, আর কারো ব্যক্তিগত পেজ কখনো পাবলিক cache-এ রাখবেন না।</p></div>
+  </section>
+
+  <section class="ch" id="recap">
+    <div class="ch-head"><span class="no">সারসংক্ষেপ</span><h2>ঈদের সকালের উত্তর</h2></div>
+    <p class="story">cache থাকতেও ডাটাবেস ১০০% কেন? কারণ সবচেয়ে জনপ্রিয় বাটির মেয়াদ শেষ হলো ঠিক জামাতের পরে, আর সবাই একসাথে ছুটল রান্নাঘরে। এখন একজনই যায়, বাকিরা অপেক্ষা করে। আর মামার ছবি ধীর ছিল দূরত্বের কারণে; এখন আসে তার শহরের edge থেকে।</p>
+    <div class="recap">
+      <div>cache-aside: আগে টেবিলে খুঁজুন, না পেলে রান্নাঘর থেকে এনে কপি রাখুন।</div>
+      <div>বদলালে মুছে দিন, ওভাররাইট নয়; TTL নিরাপত্তার জাল; জায়গা ফুরালে LRU।</div>
+      <div>stampede-এ single-flight আর jitter; ভুয়া আইডিতে negative caching আর Bloom filter।</div>
+      <div>CDN: সবার জন্য এক জিনিস কাছের edge থেকে; নামে hash; ব্যক্তিগত পেজ private; সামনে shield।</div>
+    </div>
+    <p class="payoff">যা বারবার লাগে, <span style="color:var(--red)">হাতের কাছে</span> রাখুন।</p>
+    <p class="story muted">পরের পর্বে: ছবি, লাইক, কমেন্ট, পেমেন্ট — সব কি একই ডাটাবেসে রাখা উচিত? SQL নাকি NoSQL।</p>
+  </section>
+
+  <nav class="epnav" aria-label="পর্ব"><a href="../ep02/"><small>← আগের পর্ব ২</small><b>বড় নাকি বেশি?</b></a><a class="next" href="../"><small>পরের পর্ব ৪ · শীঘ্রই</small><b>SQL নাকি NoSQL</b></a></nav>
+
+  <footer>
+    <div>সূচি ও উদাহরণের ভিত্তি: <a href="https://designed-to-scale.vercel.app/" target="_blank" rel="noopener">Designed to Scale</a> — Dilum Sanjaya (Module 02: Scaling · Caching, Content Delivery)</div>
+    <div>পর্ব ৩ · বাংলায় সিস্টেম ডিজাইন · হাবিবুর রহমান · <a href="https://www.youtube.com/@_habib" target="_blank" rel="noopener">@_habib</a></div>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const BN = (n, dec = 0) => Number(n).toLocaleString("en-IN", { maximumFractionDigits: dec, minimumFractionDigits: dec }).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[d]);
+  const seg = (id, fn) => { const el = $("#" + id); el.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return;
+    $$("button", el).forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false")); fn(b.dataset.v); }); return el; };
+  const segVal = (id) => $("#" + id + " button[aria-pressed=true]").dataset.v;
+  const ms = (v) => v >= 1000 ? BN(v / 1000, v % 1000 ? 1 : 0) + "<small> সে</small>" : BN(v, v < 10 && v % 1 ? 1 : 0) + "<small> ms</small>";
+
+  // ---------- step-throughs (numbers from the video / source) ----------
+  const STEPS = {
+    s1: [
+      ["একটাই ডাটাবেস", "সার্ভার অনেক, কিন্তু ডাটাবেস একটাই। আসল ডাটা থাকে এখানেই, তাই সার্ভারের মতো ইচ্ছেমতো বাড়ানো যায় না।", [["ডাটাবেস CPU", "৯২%", 1], ["৯৫তম পার্সেন্টাইল", "৪৫০ ms", 1]]],
+      ["ঘুরেফিরে একই জিনিস", "বেশিরভাগ রিকোয়েস্ট চায় হোম ফিড আর সবচেয়ে জনপ্রিয় কয়েকটা পোস্ট। ডাটাবেস মিনিটে হাজারবার একই উত্তর বানাচ্ছে।", []],
+      ["আম্মার টেবিল = cache", "মেমোরিতে রাখা দ্রুত কপি, যেমন Redis বা Memcached। আগে টেবিলে খোঁজে; পেলে hit, না পেলে রান্নাঘর থেকে এনে কপি রাখে। এর নাম cache-aside।", [["hit", "~১ ms"], ["cache বনাম ডাটাবেস", "১০–১০০ গুণ দ্রুত"]]],
+      ["সেই রাতেই cache", "৮০% রিকোয়েস্ট এখন টেবিল থেকে।", [["hit rate", "৮০%"], ["ডাটাবেস CPU", "২৫%"], ["৯৫তম পার্সেন্টাইল", "৪০ ms"]]],
+      ["ঠিক জিনিস রাখা", "টেবিলে ঠিক জিনিসগুলো, জায়গাও যথেষ্ট। রান্নাঘরে যাওয়া রিকোয়েস্ট আগের চার ভাগের এক ভাগ। গড় রিডের সময় অর্ধেকেরও কম।", [["hit rate", "৯৫%"], ["ডাটাবেস CPU", "৮%"], ["৯৫তম পার্সেন্টাইল", "২৫ ms"]]],
+      ["বেপারির ফোন", "দাম কমে ৯৫ হাজার, কিন্তু টেবিলে পুরনো ১,২০,০০০। সমাধান: দাম বদলালে ডাটাবেসে লিখে cache-এর কপি মুছে দিন; পরের রিড miss করে টাটকা দাম আনবে। ওভাররাইট না, কারণ দুইটা লেখা পাল্লা দিলে পুরনোটা থেকে যেতে পারে। নিরাপত্তার জাল TTL, এখানে ৬০ সেকেন্ড।", [["ডাটাবেস", "৯৫,০০০"], ["cache", "১,২০,০০০", 1]]],
+      ["টেবিল ভরে গেলে", "মেমোরি দামি। LRU সরায় যেটা সবচেয়ে বেশিদিন কেউ ছোঁয়নি; LFU সরায় যেটা সবচেয়ে কম জন নিয়েছে। ১০% ডাটা দিয়েই সহজে ৯০% রিড চলে।", [["hit rate", "৯২%"]]],
+      ["ঈদের সকাল: stampede", "জামাত শেষ, সেকেন্ডে ২,০০০ জন হোম ফিড চাইছে। ঠিক তখনই TTL শেষ। সবাই miss, সবাই রান্নাঘরে একই জিনিসের জন্য। এর নাম cache stampede বা thundering herd।", [["hit rate", "৪০%", 1], ["ডাটাবেস CPU", "১০০%", 1], ["৯৫তম পার্সেন্টাইল", "১,৪০০ ms", 1]]],
+      ["“একজন গিয়ে নিয়ে আসছে”", "প্রথম miss একটা ছোট lock নেয়, একাই ডাটাবেস থেকে আনে; বাকিরা কয়েক মিলিসেকেন্ড অপেক্ষা করে একই উত্তর পায় (request coalescing, single-flight)। সাথে মেয়াদের আগেই refresh, আর TTL-এ jitter।", [["hit rate", "৯৭%"], ["ডাটাবেস CPU", "৯%"]]],
+      ["দুপুরের ক্রলার", "লগে এমন সব আইডি যা কখনো ছিল না। প্রতিটা miss, ডাটাবেসেও কিছু নেই, cache-এ রাখার মতোও কিছু নেই। এর নাম cache penetration।", [["hit rate", "৫০%", 1], ["ডাটাবেস CPU", "৮৫%", 1], ["৯৫তম পার্সেন্টাইল", "৫২০ ms", 1]]],
+      ["“নেই”-ও একটা উত্তর", "negative caching: “পাওয়া যায়নি” অল্প সময়ের জন্য রাখুন, ৩০ সেকেন্ড। ক্রলার নতুন নম্বর চাইলে Bloom filter: দরজায় আজকের রান্নার তালিকা। অসম্ভব আইডি cache বা ডাটাবেস ছোঁয়ার আগেই 404।", [["ডাটাবেস CPU", "৯%"], ["hit rate", "৯৫%"]]],
+    ],
+    s2: [
+      ["মামার মেসেজ", "ছবিঘরের সার্ভার ঢাকায়। নিউ ইয়র্ক থেকে প্রতিটা round trip ২০০ ms-এর বেশি, আর একটা পেজে লাগে অনেকগুলো, সব মিলিয়ে সহজেই এক সেকেন্ড পার।", [["নিউ ইয়র্ক round trip", "> ২০০ ms", 1]]],
+      ["খালারও একই অভিযোগ", "লন্ডন থেকে ১০০ ms-এর বেশি। সবার সব ছবি ঢাকার একটা origin থেকে। cache-ও বসে আছে ঢাকায়, আর আলোর গতি বাড়ানো যায় না।", [["লন্ডন round trip", "> ১০০ ms", 1], ["origin", "৯,০০০ / সে"]]],
+      ["ব্রিক লেনের দোকান", "খালার পাড়ার বাংলা দোকানে মসলা ঢাকা থেকে আগেই এসে তাকে থাকে। পেজেও তাই: HTML ব্যক্তিগত, কিন্তু ছবি, স্ক্রিপ্ট সবার জন্য এক, প্রায়ই পেজের বাইটের ৯০%-এর বেশি।", []],
+      ["CDN", "শত শত শহরে edge সার্ভার, মানে পাড়ার দোকান। ইউজার পায় সবচেয়ে কাছেরটা থেকে। খালা এখন ছবি পান লন্ডনের edge থেকে।", [["লন্ডন", "~১০ ms"], ["edge hit rate", "৯০%"], ["origin", "৯০০ / সে"]]],
+      ["খালি দোকান", "নিউ ইয়র্কের edge নতুন, তাকে কিছু নেই। প্রথম ক্রেতা চাইলে মাল আনতে হয় ঢাকা থেকে, তারপর কপি থেকে যায়। একেই বলে pull-through cache।", [["প্রথম ছবি", "আগের মতোই ধীর", 1], ["তারপর", "edge থেকে"]]],
+      ["নতুন লোগো", "edge-এর তাকে পুরনো logo.png, এক দিনের TTL। purge কয়েক সেকেন্ডে হয়, কিন্তু মনে রাখতে হয়। সমাধান: নামেই ভেতরের hash, logo.3f9a.png; নতুন ফাইল নতুন নাম, এক বছর তাকে থাকলেও সমস্যা নেই।", []],
+      ["জামাতের ভিডিও ভাইরাল", "ট্রাফিক ২০ গুণ, কিন্তু প্রায় সবটাই edge সামলাচ্ছে। একই কারণে DDoS সামলাতেও CDN সাহায্য করে।", [["ট্রাফিক", "×২০"], ["edge hit rate", "৯৭%"], ["origin", "≈ ১,১০০ / সে"]]],
+      ["খালার প্রিন্ট অর্ডার", "কনফিগ বদল: সব পেজ ৫ মিনিট cache। আরেকজনের অর্ডারের পেজ edge রেখে দিয়েছে, তারপর খালাকেও সেটাই দিয়েছে। সমাধান: Cache-Control: private।", [["খালা দেখলেন", "অন্য কারো অর্ডার", 1]]],
+      ["শত শত edge, একসাথে miss", "নতুন ছবি ভাইরাল হলে প্রতিটা edge একবার করে miss, সব একসাথে ঢাকায়। সমাধান origin shield: একজন আমদানিকারক, সবাই তার কাছ থেকে নেয়।", [["origin", "১২০ / সে"], ["edge hit rate", "৯৮%"]]],
+    ],
+  };
+  $$(".stepper").forEach((st) => {
+    const steps = STEPS[st.dataset.steps]; let i = 0;
+    const dots = $(".dots", st), body = $(".step-body", st), prev = $("[data-prev]", st), next = $("[data-next]", st);
+    steps.forEach(() => dots.appendChild(document.createElement("i")));
+    const render = () => {
+      const [h, p, nums] = steps[i];
+      body.innerHTML = "";
+      const left = document.createElement("div");
+      left.innerHTML = `<h3></h3><p></p>`; left.querySelector("h3").textContent = `${BN(i + 1)}. ${h}`; left.querySelector("p").textContent = p;
+      body.appendChild(left);
+      if (nums.length) { const box = document.createElement("div"); box.className = "step-nums";
+        nums.forEach(([k, v, hot]) => { const d = document.createElement("div"); const s = document.createElement("span"); s.textContent = k; const b = document.createElement("b"); b.textContent = v; if (hot) b.className = "hot"; d.append(s, b); box.appendChild(d); });
+        body.appendChild(box); }
+      $$("i", dots).forEach((d, k) => d.classList.toggle("on", k <= i));
+      prev.disabled = i === 0; next.disabled = i === steps.length - 1;
+    };
+    prev.addEventListener("click", () => { if (i > 0) { i--; render(); } });
+    next.addEventListener("click", () => { if (i < steps.length - 1) { i++; render(); } });
+    render();
+  });
+
+  // ---------- chapter 1: hit rate ----------
+  const hr = $("#hr"), dbms = $("#dbms");
+  const hrRender = () => {
+    const h = +hr.value / 100, d = +dbms.value, miss = 1 - h;
+    const avg = h * 1 + miss * (1 + d);
+    $("#hr-v").textContent = BN(+hr.value) + "%";
+    $("#dbms-v").textContent = BN(d) + " ms";
+    $("#hr-miss").textContent = BN(Math.round(miss * 100)) + "টা";
+    $("#hr-avg").innerHTML = ms(Math.round(avg * 10) / 10);
+    $("#hr-load").textContent = BN(Math.round(miss * 100));
+    $("#hr-load-ro").className = "ro" + (miss > 0.5 ? " hot" : miss <= 0.1 ? " ok" : "");
+    const msg = h === 0 ? "cache নেই: প্রতিটা রিড রান্নাঘরে। ভিডিওতে এই অবস্থায় ডাটাবেস ৯২% ব্যস্ত।"
+      : h < 0.6 ? "অর্ধেকের বেশি রিড miss করছে: ডাটাবেস আবার চাপে। ঈদের সকালের stampede-এ hit rate নেমেছিল ৪০%-এ।"
+      : `প্রতি ১০০ রিডে ${BN(Math.round(miss * 100))}টা রান্নাঘরে। cache ছাড়া যা লাগত, তার ${BN(Math.round(avg / (1 + d) * 100))}% সময়ে গড় রিড।`;
+    $("#hr-flag").className = "flagline" + (h >= 0.9 ? " ok" : ""); $("#hr-flag-t").textContent = msg;
+  };
+  [hr, dbms].forEach((el) => el.addEventListener("input", hrRender));
+  $$("[data-hr]").forEach((b) => b.addEventListener("click", () => { hr.value = b.dataset.hr; hrRender(); }));
+  hrRender();
+
+  // ---------- chapter 1: stampede ----------
+  const spRate = $("#sp-rate"), spFetch = $("#sp-fetch");
+  const spRender = () => {
+    const r = +spRate.value, f = +spFetch.value, herd = segVal("sp-mode") === "herd";
+    const n = Math.max(1, Math.round(r * f / 1000));
+    $("#sp-rate-v").textContent = BN(r); $("#sp-fetch-v").textContent = BN(f) + " ms";
+    $("#sp-db").textContent = herd ? BN(n) + "টা" : "১টা";
+    $("#sp-db-ro").className = "ro" + (herd && n > 20 ? " hot" : " ok");
+    $("#sp-wait").textContent = herd ? "কেউ না" : BN(n - 1) + " জন";
+    $("#sp-flag").className = "flagline" + (herd ? "" : " ok");
+    $("#sp-flag-t").textContent = herd ? `আনতে ${BN(f)} ms, ততক্ষণে ${BN(n)}টা রিকোয়েস্ট একই উত্তরের জন্য ডাটাবেসে। ঈদের সকালে ডাটাবেস ৮% থেকে এক ধাক্কায় ১০০%।`
+      : `একজনই রান্নাঘরে যায়, বাকি ${BN(n - 1)} জন সর্বোচ্চ ${BN(f)} ms অপেক্ষা করে একই উত্তর পায়। ভিডিওতে ডাটাবেস ১০০% থেকে ৯%।`;
+  };
+  [spRate, spFetch].forEach((el) => el.addEventListener("input", spRender));
+  seg("sp-mode", spRender); spRender();
+
+  // ---------- chapter 1: Bloom filter (a real one) ----------
+  const REAL = 400;
+  const fnv = (s, seed) => { let h = 2166136261 ^ seed; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15; return h >>> 0; };
+  let bf = null;
+  const build = (bpk) => { const m = REAL * bpk, k = Math.max(1, Math.round(bpk * Math.LN2)), bits = new Uint8Array(m);
+    const idx = (id) => { const a = fnv(String(id), 1), b = fnv(String(id), 7) | 1; return Array.from({ length: k }, (_, i) => (a + i * b) % m); };
+    for (let id = 1; id <= REAL; id++) idx(id).forEach((x) => (bits[x] = 1));
+    return { m, k, bits, idx }; };
+  const bfRender = (scan) => {
+    const bpk = +$("#bf-bpk").value; bf = build(bpk);
+    $("#bf-bpk-v").textContent = BN(bpk) + " bit";
+    const raw = $("#bf-id").value.trim().replace(/[০-৯]/g, (d) => "০১২৩৪৫৬৭৮৯".indexOf(d));
+    const id = /^\d{1,12}$/.test(raw) ? String(+raw) : null;
+    const pos = id ? bf.idx(id) : [], maybe = id && pos.every((x) => bf.bits[x]), real = id && +id >= 1 && +id <= REAL;
+    $("#bf-say").textContent = !id ? "একটা সংখ্যা লিখুন" : maybe ? "সম্ভবত আছে → cache / ডাটাবেসে যাও" : "নিশ্চিত নেই → সাথে সাথে 404";
+    $("#bf-say").className = "v" + (!id ? "" : maybe ? "" : " good");
+    $("#bf-truth").textContent = !id ? "—" : real ? "আসল আইডি" : maybe ? "আসলে নেই: এটা সেই মাঝে মাঝের ভুল" : "আসলে নেই";
+    $("#bf-truth").className = "v" + (id && !real && maybe ? " bad" : "");
+    // draw a 256-bit window that contains the first probed bit
+    const start = pos.length ? Math.floor(pos[0] / 256) * 256 : 0, win = $("#bf-bits"); win.innerHTML = "";
+    for (let i = start; i < Math.min(bf.m, start + 256); i++) { const b = document.createElement("i"); if (bf.bits[i]) b.className = "on"; if (pos.includes(i)) b.classList.add("probe"); win.appendChild(b); }
+    $("#bf-mem").innerHTML = BN(bf.m) + "<small> bit (" + BN(bf.m / 8) + " বাইট)</small>";
+    const fp = Math.pow(1 - Math.exp(-bf.k * REAL / bf.m), bf.k);
+    $("#bf-fp").textContent = BN(fp * 100, fp < 0.01 ? 2 : 1) + "%";
+    if (scan) { let fpc = 0; for (let j = 0; j < 10000; j++) { const t = String(99900000 + j * 7 + 1); if (bf.idx(t).every((x) => bf.bits[x])) fpc++; }
+      $("#bf-scan-v").innerHTML = BN(fpc) + "<small>টা ভুল (" + BN(fpc / 100, 2) + "%)</small>"; }
+    else $("#bf-scan-v").textContent = "—";
+  };
+  $("#bf-id").addEventListener("input", () => bfRender(false));
+  $("#bf-bpk").addEventListener("input", () => bfRender(false));
+  $("#bf-scan").addEventListener("click", () => bfRender(true));
+  $$("[data-bf]").forEach((b) => b.addEventListener("click", () => { $("#bf-id").value = b.dataset.bf; bfRender(false); }));
+  bfRender(false);
+
+  // ---------- chapter 2: latency ----------
+  const RTT = { lon: 100, nyc: 200 }, EDGE = 10;
+  const ltRender = () => {
+    const city = segVal("lt-city"), n = +$("#lt-rt").value, mode = segVal("lt-cdn"), o = RTT[city];
+    const trips = []; for (let i = 0; i < n; i++) {
+      if (i === 0 || mode === "none") trips.push([o, "o"]);
+      else if (mode === "cold" && i === 1) trips.push([EDGE, "e"], [o, "o"]);
+      else trips.push([EDGE, "e"]); }
+    const tot = trips.reduce((a, t) => a + t[0], 0);
+    $("#lt-rt-v").textContent = BN(n) + "টা";
+    $("#lt-tot").innerHTML = ms(tot); $("#lt-tot-ro").className = "ro" + (tot >= 1000 ? " hot" : tot <= 300 ? " ok" : "");
+    const W = 640, L = 8, R = 8, maxT = Math.max(1000, 12 * 200), sc = (W - L - R) / maxT; let x = L, svg = "";
+    trips.forEach(([t, k]) => { const w = Math.max(2, t * sc); svg += `<rect x="${x}" y="30" width="${w - 1}" height="40" rx="3" fill="${k === "o" ? "var(--red)" : "var(--work)"}"/>`; x += w; });
+    const x1 = L + 1000 * sc; svg += `<line x1="${x1}" x2="${x1}" y1="18" y2="82" stroke="var(--muted)" stroke-dasharray="4 4"/><text x="${x1}" y="100" text-anchor="middle" font-size="13" fill="var(--muted)">১ সেকেন্ড</text>`;
+    $("#lt-svg").innerHTML = svg;
+  };
+  seg("lt-city", ltRender); seg("lt-cdn", ltRender); $("#lt-rt").addEventListener("input", ltRender); ltRender();
+
+  // ---------- chapter 2: origin load ----------
+  const EDGES = 300, TOTAL = 9000;
+  const orRender = () => {
+    const h = +$("#or-hit").value / 100, shield = segVal("or-shield") === "1";
+    $("#or-hit-v").textContent = BN(+$("#or-hit").value) + "%";
+    const load = Math.round(TOTAL * (1 - h));
+    $("#or-load").innerHTML = BN(load) + "<small> / সে</small>";
+    $("#or-load-ro").className = "ro" + (load > 3000 ? " hot" : load <= 1000 ? " ok" : "");
+    $("#or-viral").innerHTML = h === 0 ? "সব<small> ইউজার নিজে</small>" : shield ? "১<small>টা (shield থেকে)</small>" : BN(EDGES) + "<small>টা (প্রতি edge একটা)</small>";
+    $("#or-viral-ro").className = "ro" + (h > 0 && !shield ? " hot" : h > 0 ? " ok" : "");
+  };
+  $("#or-hit").addEventListener("input", orRender); seg("or-shield", orRender);
+  $$("[data-or]").forEach((b) => b.addEventListener("click", () => { $("#or-hit").value = b.dataset.or; orRender(); }));
+  orRender();
+
+  // ---------- chapter 2: content hash ----------
+  const hsRender = () => { const h = fnv($("#hs-txt").value, 3).toString(16).padStart(8, "0").slice(0, 4);
+    $("#hs-hash").textContent = `logo.${h}.png`; };
+  $("#hs-txt").addEventListener("input", hsRender); hsRender();
+
+  // ---------- chapter 2: private ----------
+  const pvRender = () => { const priv = segVal("pv-mode") === "priv";
+    $("#pv-out").innerHTML = `<div class="card"><div class="k">লন্ডনের আরেকজন খুললেন /order</div><div class="v">নিজের অর্ডার${priv ? "" : " · edge কপি রেখে দিল"}</div></div>` +
+      `<div class="card"><div class="k">২ মিনিট পর খালা খুললেন /order</div><div class="v ${priv ? "good" : "bad"}">${priv ? "নিজের অর্ডার, নিজের ছবি (origin থেকে)" : "অন্য কারো অর্ডার, অন্য কারো ছবি!"}</div></div>`; };
+  seg("pv-mode", pvRender); pvRender();
+})();
+</script>
+
+</body>
+</html>
